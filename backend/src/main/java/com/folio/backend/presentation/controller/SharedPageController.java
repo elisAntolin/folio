@@ -39,6 +39,22 @@ public class SharedPageController {
         return headers.body(service.snapshot(target));
     }
 
+    @GetMapping("/collaborators")
+    public ResponseEntity<java.util.List<String>> collaborators(@PathVariable String token, @AuthenticationPrincipal AuthenticatedUser user) {
+        var target = service.resolve(token);
+        if (target.link().permission().canEdit() && user == null) return response(401).build();
+        return response(200).body(service.collaboratorInitials(target.pageId()));
+    }
+
+    public record Accepted(UUID pageId) {}
+
+    @PostMapping("/accept")
+    public ResponseEntity<Accepted> accept(@PathVariable String token,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        if (user == null) return response(401).build();
+        return response(200).body(new Accepted(service.accept(token, user.id())));
+    }
+
     @PutMapping("/content")
     public ResponseEntity<PageContent.Revision> save(@PathVariable String token, @RequestBody UpdatePageContentRequest input,
             @AuthenticationPrincipal AuthenticatedUser user) {

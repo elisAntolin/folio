@@ -1,3 +1,4 @@
+import { reportApiError } from "../../../api";
 import { useEffect, useState } from "react";
 import { Select } from "radix-ui";
 import chevronDownIcon from "../../../assets/chevron-baixo.svg";
@@ -37,7 +38,7 @@ function CategorySelect({
     onChange(nextValue);
   }
 
-  function handleCreateCategory() {
+  async function handleCreateCategory() {
     const normalizedCategory = newCategory.trim();
 
     if (
@@ -51,7 +52,12 @@ function CategorySelect({
       return;
     }
 
-    if (!addCategory(normalizedCategory)) return;
+    try {
+      await addCategory(normalizedCategory);
+    } catch (error) {
+      reportApiError(error);
+      return;
+    }
 
     setNewCategory("");
     setIsCreating(false);

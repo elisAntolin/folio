@@ -1,3 +1,4 @@
+import { pageCoverImage } from "../../api";
 import { Link } from "react-router";
 
 import "./PageCard.css";
@@ -12,9 +13,9 @@ interface PageCardProps {
   id: string;
   title: string;
   category: string;
-  onEdit: (newTitle: string, newCategory: string) => void;
-  onDelete: () => void;
-  onLinkPermissionChange: (permission: string) => void;
+  onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+  coverImageUrl: string | null;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -25,7 +26,7 @@ function PageCard({
   category,
   onEdit,
   onDelete,
-  onLinkPermissionChange,
+  coverImageUrl,
   isFavorite,
   onFavoriteChange,
 }: PageCardProps) {
@@ -34,7 +35,7 @@ function PageCard({
     <div className="page-card">
       <div className="page-card-cover">
         <Link to={`/pages/${id}`} className="page-card-cover-link">
-          <img src={capa} alt="Capa da página" />
+          <img src={pageCoverImage(coverImageUrl, capa)} alt="Capa da página" />
         </Link>
         <span className="page-card-badge page-card-recent">
           <img src={clockIcon} alt="Recente" />
@@ -44,10 +45,9 @@ function PageCard({
           <PageActionsMenu
             currentTitle={title}
             currentCategory={category}
-            publicLink={`/pages/${id}`}
+            pageId={id}
             onEdit={onEdit}
             onDelete={onDelete}
-            onLinkPermissionChange={onLinkPermissionChange}
             isFavorite={isFavorite}
             onFavoriteChange={onFavoriteChange}
           />
@@ -63,7 +63,7 @@ function PageCard({
           </span>
         </div>
 
-        <p>57m atrás</p>
+        <p />
       </div>
     </div>
   );

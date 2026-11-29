@@ -10,7 +10,8 @@ interface EditPageModalProps {
   onOpenChange: (open: boolean) => void;
   currentTitle: string;
   currentCategory: string;
-  onSave: (newTitle: string, newCategory: string) => void;
+  isSubpage?: boolean;
+  onSave: (newTitle: string, newCategory: string) => Promise<boolean>;
 }
 
 function EditPageModal({
@@ -18,20 +19,22 @@ function EditPageModal({
   onOpenChange,
   currentTitle,
   currentCategory,
+  isSubpage = false,
   onSave,
 }: EditPageModalProps) {
   const [title, setTitle] = useState(currentTitle);
   const [category, setCategory] = useState(currentCategory);
+  const [pending, setPending] = useState(false);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const newTitle = title.trim();
 
-    if (!newTitle) return;
-
-    onSave(newTitle, category);
-    onOpenChange(false);
+    if (!newTitle || pending) return;
+    setPending(true);
+    const saved = await onSave(newTitle, category).finally(() => setPending(false));
+    if (saved) onOpenChange(false);
   }
 
   return (
@@ -72,6 +75,7 @@ function EditPageModal({
               maxLength={60}
             />
 
+            {!isSubpage && <>
             <label className="edit-label">Nova Categoria</label>
 
             <CategorySelect
@@ -81,6 +85,7 @@ function EditPageModal({
               contentClassName="edit-select-content"
               itemClassName="edit-select-item"
             />
+            </>}
 
             <div className="edit-footer">
               <Dialog.Close asChild>

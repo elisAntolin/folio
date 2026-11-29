@@ -21,11 +21,10 @@ import verticalDotsIcon from "../../../assets/pontos-vertical.svg";
 interface PageActionsMenuProps {
   currentTitle: string;
   currentCategory: string;
-  publicLink: string;
-  onEdit: (newTitle: string, newCategory: string) => void;
-  onShare?: (email: string, permission: string) => void;
-  onDelete: () => void;
-  onLinkPermissionChange: (permission: string) => void;
+  pageId: string;
+  onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
+  onShare?: (email: string, permission: string) => Promise<void>;
+  onDelete: () => Promise<boolean>;
   isSubpage?: boolean;
   isFavorite?: boolean;
   onFavoriteChange?: (isFavorite: boolean) => void;
@@ -36,11 +35,10 @@ interface PageActionsMenuProps {
 function PageActionsMenu({
   currentTitle,
   currentCategory,
-  publicLink,
+  pageId,
   onEdit,
   onShare,
   onDelete,
-  onLinkPermissionChange,
   isSubpage = false,
   isFavorite: controlledIsFavorite,
   onFavoriteChange,
@@ -175,6 +173,7 @@ function PageActionsMenu({
         onOpenChange={setIsEditOpen}
         currentTitle={currentTitle}
         currentCategory={currentCategory}
+        isSubpage={isSubpage}
         onSave={onEdit}
       />
 
@@ -189,8 +188,7 @@ function PageActionsMenu({
         open={isShareOpen}
         onOpenChange={setIsShareOpen}
         pageTitle={currentTitle}
-        publicLink={publicLink}
-        onLinkPermissionChange={onLinkPermissionChange}
+        pageId={pageId}
       />
 
       {isSubpage && (
@@ -198,7 +196,8 @@ function PageActionsMenu({
           open={isMemberOpen}
           onOpenChange={setIsMemberOpen}
           pageTitle={currentTitle}
-          onInvite={onShare ?? (() => undefined)}
+          pageId={pageId}
+          onInvite={onShare}
         />
       )}
     </>

@@ -42,6 +42,16 @@ public class PagePermissionRepository {
                 """, pageId, recipient, role, grantedBy) > 0;
     }
 
+    public void grantFromLink(UUID page, UUID recipient, String role) {
+        jdbc.update("""
+                INSERT INTO page_permissions (page_id, user_id, role, granted_by)
+                SELECT id, ?, ?, owner_user_id FROM pages WHERE id = ? AND owner_user_id <> ?
+                ON CONFLICT (page_id, user_id) DO UPDATE
+                    SET role = EXCLUDED.role, updated_at = CURRENT_TIMESTAMP
+                    WHERE page_permissions.role = 'reader' AND EXCLUDED.role = 'editor'
+                """, recipient, role, page, recipient);
+    }
+
     public boolean change(UUID pageId, UUID recipient, String role) {
         return jdbc.update("""
                 UPDATE page_permissions SET role = ?, updated_at = CURRENT_TIMESTAMP

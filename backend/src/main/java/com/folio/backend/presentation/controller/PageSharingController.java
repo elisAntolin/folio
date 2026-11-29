@@ -26,6 +26,11 @@ public class PageSharingController {
         return service.members(pageId, user.id());
     }
 
+    @GetMapping("/collaborators")
+    public List<String> collaborators(@PathVariable UUID pageId, @AuthenticationPrincipal AuthenticatedUser user) {
+        return service.collaboratorInitials(pageId, user.id());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public void invite(@PathVariable UUID pageId, @RequestBody Invite input,

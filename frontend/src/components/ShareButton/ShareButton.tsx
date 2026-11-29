@@ -11,18 +11,16 @@ import membersIcon from "../../assets/membros.svg";
 
 interface ShareButtonProps {
   pageTitle: string;
-  publicLink: string;
+  pageId: string;
   internal?: boolean;
-  onInvite?: (email: string, permission: string) => void;
-  onLinkPermissionChange: (permission: string) => void;
+  onInvite?: (email: string, permission: string) => Promise<void>;
 }
 
 function ShareButton({
   pageTitle,
-  publicLink,
+  pageId,
   internal = false,
   onInvite,
-  onLinkPermissionChange,
 }: ShareButtonProps) {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isMemberOpen, setIsMemberOpen] = useState(false);
@@ -75,15 +73,15 @@ function ShareButton({
         open={isShareOpen}
         onOpenChange={setIsShareOpen}
         pageTitle={pageTitle}
-        publicLink={publicLink}
-        onLinkPermissionChange={onLinkPermissionChange}
+        pageId={pageId}
       />
       {internal && (
         <InternalMemberModal
           open={isMemberOpen}
           onOpenChange={setIsMemberOpen}
           pageTitle={pageTitle}
-          onInvite={onInvite ?? (() => undefined)}
+          pageId={pageId}
+          onInvite={onInvite}
         />
       )}
     </>

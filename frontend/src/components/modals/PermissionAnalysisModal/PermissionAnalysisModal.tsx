@@ -1,3 +1,4 @@
+import { reportApiError } from "../../../api";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import "./PermissionAnalysisModal.css";
@@ -13,7 +14,8 @@ interface PermissionAnalysisModalProps {
   userPhotoUrl?: string;
   action: string;
   message: string;
-  onDecision?: (decision: "granted" | "denied") => void;
+  onDecision?: (decision: "granted" | "denied") => Promise<void>;
+  decision?: "GRANTED" | "DENIED" | null;
 }
 
 function PermissionInboxIcon() {
@@ -34,12 +36,22 @@ function PermissionAnalysisModal({
   action,
   message,
   onDecision,
+  decision: initialDecision,
 }: PermissionAnalysisModalProps) {
-  const [decision, setDecision] = useState<"granted" | "denied" | null>(null);
+  const [decision, setDecision] = useState(initialDecision?.toLowerCase());
+  const [pending, setPending] = useState(false);
 
-  function handleDecision(nextDecision: "granted" | "denied") {
-    setDecision(nextDecision);
-    onDecision?.(nextDecision);
+  async function handleDecision(nextDecision: "granted" | "denied") {
+    if (!onDecision || pending) return;
+    setPending(true);
+    try {
+      await onDecision(nextDecision);
+      setDecision(nextDecision);
+    } catch (error) {
+      reportApiError(error);
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -89,6 +101,7 @@ function PermissionAnalysisModal({
                 type="button"
                 className="permission-analysis-deny"
                 onClick={() => handleDecision("denied")}
+                disabled={!onDecision || pending}
               >
                 Negar
               </button>
@@ -96,6 +109,7 @@ function PermissionAnalysisModal({
                 type="button"
                 className="permission-analysis-grant"
                 onClick={() => handleDecision("granted")}
+                disabled={!onDecision || pending}
               >
                 Permitir
               </button>

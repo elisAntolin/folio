@@ -14,12 +14,12 @@ import java.util.UUID;
 @Repository
 public class PageOrganizationRepository {
     private static final RowMapper<PageSummary> SUMMARY = (rs, row) -> new PageSummary(
-            rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class),
+            rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class), rs.getObject("parent_page_id", UUID.class),
             rs.getString("title"), rs.getString("cover_image_url"),
             PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"));
 
     private static final String COLUMNS = """
-            p.id, CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
+            p.id, p.parent_page_id, CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
             p.title, p.cover_image_url,
             CASE WHEN p.owner_user_id = a.user_id THEN 'OWNER'
                  WHEN pp.role = 'editor' THEN 'EDITOR' ELSE 'VIEWER' END AS permission,
@@ -45,7 +45,7 @@ public class PageOrganizationRepository {
 
     public List<PageSummary> list(UUID user, Scope scope, UUID category, boolean uncategorized, int limit, long offset) {
         String scopeCondition = switch (scope) {
-            case OWNED -> "p.owner_user_id = a.user_id";
+            case OWNED -> "p.owner_user_id = a.user_id AND p.parent_page_id IS NULL";
             case SHARED -> "p.owner_user_id <> a.user_id AND pp.user_id IS NOT NULL";
             case FAVORITES -> "f.user_id IS NOT NULL AND (p.owner_user_id = a.user_id OR pp.user_id IS NOT NULL)";
         };
@@ -61,6 +61,16 @@ public class PageOrganizationRepository {
                 ORDER BY %s, p.id LIMIT ? OFFSET ?
                 """.formatted(COLUMNS, JOINS, scopeCondition, order),
                 SUMMARY, user, category, uncategorized, limit, offset);
+    }
+
+    public List<PageSummary> children(UUID parent, UUID user) {
+        return jdbc.query("""
+                WITH args AS (SELECT CAST(? AS UUID) AS user_id)
+                SELECT %s FROM pages p CROSS JOIN args a %s
+                WHERE p.parent_page_id = ? AND p.deleted_at IS NULL
+                  AND (p.owner_user_id = a.user_id OR pp.user_id IS NOT NULL)
+                ORDER BY p.last_edited_at DESC, p.id
+                """.formatted(COLUMNS, JOINS), SUMMARY, user, parent);
     }
 
     public List<PageSummary> search(String query, UUID user, UUID category, boolean uncategorized, boolean favorites) {

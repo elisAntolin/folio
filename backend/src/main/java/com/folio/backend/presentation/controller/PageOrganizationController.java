@@ -14,7 +14,8 @@ import java.util.UUID;
 @RequestMapping("/api/pages")
 public class PageOrganizationController {
     private final PageQueries queries;
-    public PageOrganizationController(PageQueries queries) { this.queries = queries; }
+    private final com.folio.backend.application.service.PageOrganizationService organization;
+    public PageOrganizationController(PageQueries queries, com.folio.backend.application.service.PageOrganizationService organization) { this.queries = queries; this.organization = organization; }
 
     @GetMapping({"", "/recent"})
     public List<PageSummary> owned(@RequestParam(required = false) UUID categoryId,
@@ -27,6 +28,11 @@ public class PageOrganizationController {
     @GetMapping("/{id}")
     public PageSummary find(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
         return queries.find(id, user.id());
+    }
+
+    @GetMapping("/{id}/children")
+    public List<PageSummary> children(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser user) {
+        return organization.children(id, user.id());
     }
 
     @GetMapping("/shared-with-me")

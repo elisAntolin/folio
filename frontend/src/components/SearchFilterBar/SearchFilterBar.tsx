@@ -7,19 +7,16 @@ import "./SearchFilterBar.css";
 
 interface SearchFilterBarProps {
   showFilter?: boolean;
+  onSearchChange?: (query: string) => void;
   onFilterChange?: (categories: string[]) => void;
 }
 
 function SearchFilterBar({
   showFilter = true,
+  onSearchChange,
   onFilterChange,
 }: SearchFilterBarProps) {
   const [categories, setCategories] = useState(getCategories);
-  const filterOnlyCategories = ["Projetos", "Favoritos"];
-  const availableCategories = [
-    ...categories,
-    ...filterOnlyCategories.filter((category) => !categories.includes(category)),
-  ];
 
   useEffect(
     () => subscribeToCategories(() => setCategories(getCategories())),
@@ -35,12 +32,13 @@ function SearchFilterBar({
           type="text"
           placeholder="Pesquisar páginas..."
           aria-label="Pesquisar páginas"
+          onChange={(event) => onSearchChange?.(event.target.value)}
         />
       </div>
 
       {showFilter && (
         <FilterCategories
-          categories={availableCategories}
+          categories={categories}
           onFilterChange={onFilterChange}
         />
       )}

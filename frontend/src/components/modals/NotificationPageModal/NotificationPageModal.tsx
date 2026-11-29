@@ -1,70 +1,89 @@
-import { useState } from "react";
+import { api, reportApiError, type Permission } from "../../../api";
+import { useEffect, useState } from "react";
 import { Popover } from "radix-ui";
 import "./NotificationPageModal.css";
 import bellIcon from "../../../assets/sino.svg";
 import Avatar from "../../Avatar/Avatar";
 import PermissionAnalysisModal from "../PermissionAnalysisModal/PermissionAnalysisModal";
 
-interface NotificationItem {
+type Decision = "GRANTED" | "DENIED";
+type NotificationItem = {
   id: string;
-  userName: string;
-  userPhotoUrl?: string;
-  action: string;
-  message: string;
-  date: string;
+  kind: "PAGE_SHARED" | "ACCESS_REQUESTED" | "ACCESS_GRANTED" | "ACCESS_DENIED";
+  actorEmail: string;
+  pageId: string;
+  pageTitle: string;
+  permission: Permission;
+  message: string | null;
+  decision: Decision | null;
+  createdAt: string;
+  read: boolean;
+};
+type Inbox = { items: NotificationItem[]; unreadCount: number; nextCursor: string | null };
+
+function actionOf(item: NotificationItem) {
+  switch (item.kind) {
+    case "PAGE_SHARED": return "compartilhou uma página";
+    case "ACCESS_REQUESTED":
+      return item.permission === "EDITOR" ? "solicitou permissão de edição" : "solicitou acesso à página";
+    case "ACCESS_GRANTED": return "concedeu acesso à página";
+    case "ACCESS_DENIED": return "negou acesso à página";
+  }
 }
 
-interface NotificationPageModalProps {
-  notifications?: NotificationItem[];
+async function loadNotifications() {
+  const inbox = await api<Inbox>("/notifications");
+  const items = [...inbox.items];
+  let cursor = inbox.nextCursor;
+  while (cursor) {
+    const batch = await api<Inbox>(`/notifications?before=${encodeURIComponent(cursor)}`);
+    items.push(...batch.items);
+    cursor = batch.nextCursor;
+  }
+  return { items, unreadCount: inbox.unreadCount };
 }
 
-const defaultNotifications: NotificationItem[] = [
-  {
-    id: "1",
-    userName: "Elis Antolin",
-    action: "solicitou permissão de edição",
-    message: "Gostaria de colocar esses companheiros",
-    date: "há 6 dias",
-  },
-  {
-    id: "2",
-    userName: "Marina Costa",
-    action: "solicitou acesso à página",
-    message: "Sala de reuniões",
-    date: "há 8 dias",
-  },
-  {
-    id: "3",
-    userName: "Rafael Souza",
-    action: "compartilhou uma página",
-    message: "Cafeteria/local para comer",
-    date: "há 8 dias",
-  },
-  {
-    id: "4",
-    userName: "Ana Martins",
-    action: "solicitou permissão de edição",
-    message: "Reserva de equipamentos",
-    date: "há 9 dias",
-  },
-  {
-    id: "5",
-    userName: "João Lima",
-    action: "solicitou acesso à página",
-    message: "Acesso ao laboratório",
-    date: "há 10 dias",
-  },
-];
+const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-function NotificationPageModal({
-  notifications = defaultNotifications,
-}: NotificationPageModalProps) {
-  const [selectedNotification, setSelectedNotification] =
-    useState<NotificationItem | null>(null);
+function NotificationPageModal({ onAccessDecision }: { onAccessDecision?: (pageId: string) => void }) {
+  const [{ items: notifications, unreadCount }, setInbox] = useState<{ items: NotificationItem[]; unreadCount: number }>({
+    items: [],
+    unreadCount: 0,
+  });
+  const [checked, setChecked] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadNotifications().then((inbox) => {
+      if (active) setInbox(inbox);
+    }).catch(reportApiError).finally(() => {
+      if (active) setChecked(true);
+    });
+    return () => { active = false; };
+  }, [revision]);
+
+  function handleReview(notification: NotificationItem) {
+    setSelectedNotification(notification);
+    if (!notification.read) {
+      void api(`/notifications/${notification.id}/read`, "PUT")
+        .then(() => setRevision((value) => value + 1)).catch(reportApiError);
+    }
+  }
+
+  async function handleDecision(decision: "granted" | "denied") {
+    if (!selectedNotification) return;
+    await api(`/notifications/${selectedNotification.id}/decision`, "PUT", {
+      decision: decision === "granted" ? "GRANTED" : "DENIED",
+    });
+    setRevision((value) => value + 1);
+    onAccessDecision?.(selectedNotification.pageId);
+  }
 
   return (
     <>
-      <Popover.Root>
+      <Popover.Root onOpenChange={(open) => { if (open && checked) setRevision((value) => value + 1); }}>
         <Popover.Trigger asChild>
           <button
             type="button"
@@ -73,8 +92,8 @@ function NotificationPageModal({
           >
             <img src={bellIcon} alt="" />
 
-            {notifications.length > 0 && (
-              <span className="notification-badge">{notifications.length}</span>
+            {unreadCount > 0 && (
+              <span className="notification-badge">{unreadCount}</span>
             )}
           </button>
         </Popover.Trigger>
@@ -105,26 +124,25 @@ function NotificationPageModal({
                 notifications.map((notification) => (
                   <div className="notification-item" key={notification.id}>
                     <Avatar
-                      name={notification.userName}
-                      photoUrl={notification.userPhotoUrl}
+                      name={notification.actorEmail}
                     />
 
                     <div className="notification-content">
                       <p>
-                        <strong>{notification.userName}</strong>{" "}
-                        {notification.action}
+                        <strong>{notification.actorEmail}</strong>{" "}
+                        {actionOf(notification)}
                       </p>
                       <p className="notification-message">
                         <strong>Mensagem: </strong>
-                        {notification.message}
+                        {notification.message ?? notification.pageTitle}
                       </p>
                       <div className="notification-meta">
-                        <span>{notification.date}</span>
+                        <span>{dateFormat.format(new Date(notification.createdAt))}</span>
                         <button
                           type="button"
                           className="notification-review"
-                          aria-label={`Analisar solicitação de ${notification.userName}`}
-                          onClick={() => setSelectedNotification(notification)}
+                          aria-label={`Analisar solicitação de ${notification.actorEmail}`}
+                          onClick={() => handleReview(notification)}
                         >
                           Analisar
                         </button>
@@ -150,10 +168,11 @@ function NotificationPageModal({
           onOpenChange={(open) => {
             if (!open) setSelectedNotification(null);
           }}
-          userName={selectedNotification.userName}
-          userPhotoUrl={selectedNotification.userPhotoUrl}
-          action={selectedNotification.action}
-          message={selectedNotification.message}
+          userName={selectedNotification.actorEmail}
+          action={actionOf(selectedNotification)}
+          message={selectedNotification.message ?? selectedNotification.pageTitle}
+          decision={selectedNotification.decision}
+          onDecision={selectedNotification.kind === 'ACCESS_REQUESTED' ? handleDecision : undefined}
         />
       )}
     </>

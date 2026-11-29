@@ -1,3 +1,4 @@
+import { reportApiError } from "../../../api";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import "./SettingsModal.css";
@@ -31,9 +32,13 @@ const themes: Array<{
 function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
   const [theme, setTheme] = useState<ThemePreference>(getThemePreference);
 
-  function handleThemeChange(nextTheme: ThemePreference) {
-    setTheme(nextTheme);
-    saveThemePreference(nextTheme);
+  async function handleThemeChange(nextTheme: ThemePreference) {
+    try {
+      await saveThemePreference(nextTheme);
+      setTheme(nextTheme);
+    } catch (error) {
+      reportApiError(error);
+    }
   }
 
   return (

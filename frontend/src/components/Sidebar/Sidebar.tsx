@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { api, inviteMember, reportApiError, type PageSummary } from "../../api";
+import { getCategoryName } from "../../categories";
+import { useEffect, useState } from "react";
 import "./Sidebar.css";
 
 import homeIcon from "../../assets/casa.svg";
@@ -13,35 +15,6 @@ import SortFilter, {
 } from "../modals/SortFilter/SortFilter";
 
 import { Link, useNavigate } from "react-router";
-
-const page = {
-  id: "1",
-  name: "Visão Geral",
-  icon: homeIcon,
-};
-
-interface Subpage {
-  id: string;
-  name: string;
-  icon: string;
-  createdAt: number;
-  category?: string;
-}
-
-const initialSubpages: Subpage[] = [
-  {
-    id: "2",
-    name: "Subpágina 1",
-    icon: pageIcon,
-    createdAt: 1,
-  },
-  {
-    id: "3",
-    name: "Subpágina 2",
-    icon: pageIcon,
-    createdAt: 2,
-  },
-];
 
 const pinnedSubpagesStorageKey = "folio-pinned-subpages";
 
@@ -61,15 +34,46 @@ function getStoredPinnedSubpages(): string[] {
   }
 }
 
-function Sidebar() {
+function Sidebar({ page, onEdit, onInvite }: {
+  page?: PageSummary;
+  onEdit: (page: PageSummary) => void;
+  onInvite: (pageId: string) => void;
+}) {
   const navigate = useNavigate();
-  const [subpages, setSubpages] = useState(initialSubpages);
+  const [subpages, setSubpages] = useState<PageSummary[]>([]);
+  const [query, setQuery] = useState("");
   const [pinnedSubpageIds, setPinnedSubpageIds] = useState(
     getStoredPinnedSubpages,
   );
   const [sortBy, setSortBy] = useState<SortOption>("alphabetical");
 
-  const sortedSubpages = [...subpages].sort((firstSubpage, secondSubpage) => {
+  const parentId = page?.parentId ?? page?.id;
+  const [parent, setParent] = useState<PageSummary>();
+  const parentTitle = parent && parent.id === parentId ? parent.title : page && page.id === parentId ? page.title : "";
+
+  useEffect(() => {
+    if (!parentId) return;
+    let active = true;
+    setSubpages([]);
+    void Promise.all([
+      api<PageSummary>(`/pages/${parentId}`),
+      api<PageSummary[]>(`/pages/${parentId}/children`),
+    ]).then(([loadedParent, children]) => {
+      if (active) {
+        setParent(loadedParent);
+        setSubpages(children);
+      }
+    }).catch(reportApiError);
+    return () => { active = false; };
+  }, [parentId]);
+
+  const normalizedQuery = query.trim().toLocaleLowerCase("pt-BR");
+  const sortedSubpages = subpages.filter((subpage) =>
+    subpage.parentId === parentId &&
+    subpage.title.toLocaleLowerCase("pt-BR").includes(normalizedQuery)
+  );
+  if (sortBy === "recent") sortedSubpages.reverse();
+  sortedSubpages.sort((firstSubpage, secondSubpage) => {
     const firstIsPinned = pinnedSubpageIds.includes(firstSubpage.id);
     const secondIsPinned = pinnedSubpageIds.includes(secondSubpage.id);
 
@@ -78,49 +82,48 @@ function Sidebar() {
     }
 
     if (sortBy === "alphabetical") {
-      return firstSubpage.name.localeCompare(secondSubpage.name, "pt-BR");
+      return firstSubpage.title.localeCompare(secondSubpage.title, "pt-BR");
     }
 
-    if (sortBy === "recent") {
-      return secondSubpage.createdAt - firstSubpage.createdAt;
-    }
-
-    return firstSubpage.createdAt - secondSubpage.createdAt;
+    return 0;
   });
 
-  function handleCreateSubpage() {
-    const newSubpage = {
-      id: String(Date.now()),
-      name: "Nova subpágina",
-      icon: pageIcon,
-      createdAt: Date.now(),
-    };
-
-    setSubpages((currentSubpages) => [...currentSubpages, newSubpage]);
-    navigate(`/pages/${newSubpage.id}`, {
-      state: { isNewPage: true },
-    });
+  async function handleCreateSubpage() {
+    if (!parentId || parent?.permission !== "OWNER") return;
+    try {
+      const { id } = await api<{ id: string }>("/pages", "POST", { title: "Nova subpágina", parentId });
+      const child = await api<PageSummary>(`/pages/${id}`);
+      setSubpages((items) => [...items, child]);
+      navigate(`/pages/${id}`, { state: { isNewPage: true } });
+    } catch (error) {
+      reportApiError(error);
+    }
   }
 
-  function handleEditSubpage(
-    id: string,
-    newTitle: string,
-    newCategory: string,
-  ) {
-    setSubpages((currentSubpages) =>
-      currentSubpages.map((subpage) =>
-        subpage.id === id
-          ? { ...subpage, name: newTitle, category: newCategory }
-          : subpage,
-      ),
-    );
+  async function handleEditSubpage(id: string, title: string) {
+    try {
+      await api(`/pages/${id}/title`, "PATCH", { title });
+      const updated = await api<PageSummary>(`/pages/${id}`);
+      setSubpages((items) => items.map((item) => item.id === id ? { ...item, ...updated } : item));
+      onEdit(updated);
+      return true;
+    } catch (error) {
+      reportApiError(error);
+      return false;
+    }
   }
 
-  function handleDeleteSubpage(id: string) {
-    setSubpages((currentSubpages) =>
-      currentSubpages.filter((subpage) => subpage.id !== id),
-    );
-    handlePinnedChange(id, false);
+  async function handleDeleteSubpage(id: string) {
+    try {
+      await api(`/pages/${id}`, "DELETE");
+      setSubpages((items) => items.filter((item) => item.id !== id));
+      handlePinnedChange(id, false);
+      if (id === page?.id && parentId) navigate(`/pages/${parentId}`);
+      return true;
+    } catch (error) {
+      reportApiError(error);
+      return false;
+    }
   }
 
   function handlePinnedChange(id: string, isPinned: boolean) {
@@ -135,25 +138,25 @@ function Sidebar() {
     <aside className="sidebar">
       <section className="sidebar-pages" aria-labelledby="sidebar-title">
         <div className="sidebar-pages-header">
-          <h2 id="sidebar-title">Back-End</h2>
+          <h2 id="sidebar-title">{parentTitle}</h2>
           <SortFilter onSortChange={setSortBy} />
         </div>
 
         <div className="sidebar-search">
-          <SearchFilterBar showFilter={false} />
+          <SearchFilterBar showFilter={false} onSearchChange={setQuery} />
         </div>
 
         <hr className="sidebar-divider" />
 
         <nav className="sidebar-navigation" aria-label="Subpáginas">
           <ul className="sidebar-list">
-            <li key={page.id}>
+            <li key={parentId}>
               <Link
-                to={`/pages/${page.id}`}
+                to={parentId ? `/pages/${parentId}` : '#'}
                 className="sidebar-link sidebar-link-home"
               >
-                <img src={page.icon} alt="" />
-                <span className="page-name">{page.name}</span>
+                <img src={homeIcon} alt="" />
+                <span className="page-name">{parentTitle}</span>
               </Link>
               <ul>
                 {sortedSubpages.map((subpage) => (
@@ -166,8 +169,8 @@ function Sidebar() {
                     }`}
                   >
                     <Link to={`/pages/${subpage.id}`} className="sidebar-link">
-                      <img src={subpage.icon} alt="" />
-                      <span className="subpages-name">{subpage.name}</span>
+                      <img src={pageIcon} alt="" />
+                      <span className="subpages-name">{subpage.title}</span>
                     </Link>
                     {pinnedSubpageIds.includes(subpage.id) && (
                       <img
@@ -177,29 +180,25 @@ function Sidebar() {
                       />
                     )}
                     <PageActionsMenu
-                      currentTitle={subpage.name}
-                      publicLink={`/pages/${subpage.id}`}
-                      onEdit={(newTitle, newCategory) =>
+                      currentTitle={subpage.title}
+                      pageId={subpage.id}
+                      onEdit={(newTitle) =>
                         handleEditSubpage(
                           subpage.id,
                           newTitle,
-                          newCategory,
                         )
                       }
-                      currentCategory={subpage.category ?? "Desenvolvimento"}
+                      currentCategory={getCategoryName(subpage.categoryId)}
                       onDelete={() => handleDeleteSubpage(subpage.id)}
                       isSubpage
                       isPinned={pinnedSubpageIds.includes(subpage.id)}
                       onPinnedChange={(isPinned) =>
                         handlePinnedChange(subpage.id, isPinned)
                       }
-                      onLinkPermissionChange={(permission) =>
-                        console.log(
-                          "Permissão da subpágina:",
-                          subpage.id,
-                          permission,
-                        )
-                      }
+                      onShare={async (email, permission) => {
+                        await inviteMember(subpage.id, email, permission);
+                        onInvite(subpage.id);
+                      }}
                     />
                   </li>
                 ))}
@@ -213,6 +212,7 @@ function Sidebar() {
             type="button"
             className="new-page"
             onClick={handleCreateSubpage}
+            disabled={parent?.permission !== "OWNER"}
           >
             <img src={plusIcon} alt="" />
             <span>Criar subpágina</span>

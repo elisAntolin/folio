@@ -1,3 +1,4 @@
+import { getCategories } from "../../../categories";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import "./CreatePageModal.css";
@@ -8,7 +9,7 @@ import CategorySelect from "../CategorySelect/CategorySelect";
 interface CreatePageModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (title: string, category: string) => void;
+  onCreate: (title: string, category: string) => Promise<boolean>;
 }
 
 function CreatePageModal({
@@ -17,19 +18,24 @@ function CreatePageModal({
   onCreate,
 }: CreatePageModalProps) {
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Desenvolvimento");
+  const [category, setCategory] = useState("");
+  const [pending, setPending] = useState(false);
+  const categories = getCategories();
+  const defaultCategory = categories.includes("Desenvolvimento") ? "Desenvolvimento" : categories[0];
+  const selectedCategory = category || defaultCategory || "";
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const newTitle = title.trim();
 
-    if (!newTitle) return;
-
-    onCreate(newTitle, category);
+    if (!newTitle || pending) return;
+    setPending(true);
+    const saved = await onCreate(newTitle, selectedCategory).finally(() => setPending(false));
+    if (!saved) return;
 
     setTitle("");
-    setCategory("Desenvolvimento");
+    setCategory("");
     onOpenChange(false);
   }
 
@@ -38,7 +44,7 @@ function CreatePageModal({
 
     if (!value) {
       setTitle("");
-      setCategory("Desenvolvimento");
+      setCategory("");
     }
   }
 
@@ -88,7 +94,7 @@ function CreatePageModal({
               <label className="create-label">Categoria da Página</label>
 
               <CategorySelect
-                value={category}
+                value={selectedCategory}
                 onChange={setCategory}
                 triggerClassName="create-select"
                 contentClassName="create-select-content"

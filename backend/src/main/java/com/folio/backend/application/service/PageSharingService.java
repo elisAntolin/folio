@@ -30,6 +30,11 @@ public class PageSharingService {
         return permissions.list(page);
     }
 
+    public List<String> collaboratorInitials(UUID page, UUID actor) {
+        authorization.requireAccess(page, actor);
+        return permissions.list(page).stream().map(member -> member.email().substring(0, 1).toUpperCase(java.util.Locale.ROOT)).toList();
+    }
+
     @Transactional
     public void invite(UUID page, UUID actor, String email, PageAccessLevel permission) {
         lockOwner(page, actor);

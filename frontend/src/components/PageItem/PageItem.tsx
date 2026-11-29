@@ -1,3 +1,4 @@
+import { pageCoverImage } from "../../api";
 import { Link } from "react-router";
 
 import "./PageItem.css";
@@ -12,9 +13,9 @@ interface PageItemProps {
   id: string;
   title: string;
   category: string;
-  onEdit: (newTitle: string, newCategory: string) => void;
-  onDelete: () => void;
-  onLinkPermissionChange: (permission: string) => void;
+  onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+  coverImageUrl: string | null;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -25,7 +26,7 @@ function PageItem({
   category,
   onEdit,
   onDelete,
-  onLinkPermissionChange,
+  coverImageUrl,
   isFavorite,
   onFavoriteChange,
 }: PageItemProps) {
@@ -34,7 +35,7 @@ function PageItem({
     <div className="page-item">
       <div className="page-item-cover">
         <Link to={`/pages/${id}`} className="page-item-cover-link">
-          <img src={capa} alt="Capa da página" />
+          <img src={pageCoverImage(coverImageUrl, capa)} alt="Capa da página" />
         </Link>
       </div>
 
@@ -55,17 +56,16 @@ function PageItem({
           <PageActionsMenu
             currentTitle={title}
             currentCategory={category}
-            publicLink={`/pages/${id}`}
+            pageId={id}
             onEdit={onEdit}
             onDelete={onDelete}
-            onLinkPermissionChange={onLinkPermissionChange}
             isFavorite={isFavorite}
             onFavoriteChange={onFavoriteChange}
           />
         </div>
 
         <div className="page-item-details">
-          <p>57m atrás</p>
+          <p />
         </div>
       </div>
     </div>

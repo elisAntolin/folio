@@ -6,6 +6,7 @@ import com.folio.backend.application.sharing.PageAccessException;
 import com.folio.backend.application.sharing.PageAccessLevel;
 import com.folio.backend.application.sharing.PageShareLink;
 import com.folio.backend.infrastructure.repository.PageShareLinkRepository;
+import com.folio.backend.infrastructure.repository.PagePermissionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -26,12 +27,14 @@ public class PageShareLinkService {
     private final PageShareLinkRepository links;
     private final PageAuthorizationService authorization;
     private final PageContentService content;
+    private final PagePermissionRepository permissions;
 
     public PageShareLinkService(PageShareLinkRepository links, PageAuthorizationService authorization,
-                                PageContentService content) {
+                                PageContentService content, PagePermissionRepository permissions) {
         this.links = links;
         this.authorization = authorization;
         this.content = content;
+        this.permissions = permissions;
     }
 
     public List<PageShareLink> list(UUID page, UUID actor) {
@@ -72,6 +75,19 @@ public class PageShareLinkService {
             throw new PageAccessException.Gone();
         }
         return target;
+    }
+
+    @Transactional
+    public UUID accept(String token, UUID actor) {
+        UUID page = resolve(token).pageId();
+        authorization.lockPage(page);
+        var target = resolve(token);
+        permissions.grantFromLink(page, actor, target.link().permission().storedRole());
+        return page;
+    }
+
+    public java.util.List<String> collaboratorInitials(UUID page) {
+        return permissions.list(page).stream().map(member -> member.email().substring(0, 1).toUpperCase(java.util.Locale.ROOT)).toList();
     }
 
     public PageContent snapshot(PageShareLink.Target target) {

@@ -1,10 +1,19 @@
-const defaultCategories = ["Desenvolvimento", "Estudos", "Trabalho", "Pessoal"];
+import { api } from "./api";
 
-let categories = [...defaultCategories];
+type Category = { id: string; name: string };
+let categories: Category[] = [];
 const listeners = new Set<() => void>();
 
 export function getCategories() {
-  return [...categories];
+  return categories.map(({ name }) => name);
+}
+
+export function getCategoryId(name: string) {
+  return categories.find((category) => category.name === name)?.id ?? null;
+}
+
+export function getCategoryName(id: string | null) {
+  return categories.find((category) => category.id === id)?.name ?? "";
 }
 
 export function subscribeToCategories(listener: () => void) {
@@ -14,19 +23,12 @@ export function subscribeToCategories(listener: () => void) {
   };
 }
 
-export function addCategory(category: string) {
-  const normalizedCategory = category.trim();
-
-  if (
-    !normalizedCategory ||
-    categories.some(
-      (item) => item.toLocaleLowerCase() === normalizedCategory.toLocaleLowerCase(),
-    )
-  ) {
-    return false;
-  }
-
-  categories = [...categories, normalizedCategory];
+export async function loadCategories() {
+  categories = await api<Category[]>("/categories");
   listeners.forEach((listener) => listener());
-  return true;
+}
+
+export async function addCategory(name: string) {
+  await api("/categories/register", "POST", { name });
+  await loadCategories();
 }

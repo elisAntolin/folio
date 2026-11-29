@@ -5,15 +5,13 @@ export interface HomePageItem {
   id: string;
   title: string;
   category: string;
-  categories?: string[];
-  linkPermission: string;
+  coverImageUrl: string | null;
 }
 
 interface PageListCardProps {
   pages: HomePageItem[];
-  onEdit: (id: string, newTitle: string, newCategory: string) => void;
-  onDelete: (id: string) => void;
-  onLinkPermissionChange: (id: string, permission: string) => void;
+  onEdit: (id: string, newTitle: string, newCategory: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
   favoriteIds: string[];
   onFavoriteChange: (id: string, isFavorite: boolean) => void;
 }
@@ -22,7 +20,6 @@ function PageListCard({
   pages,
   onEdit,
   onDelete,
-  onLinkPermissionChange,
   favoriteIds,
   onFavoriteChange,
 }: PageListCardProps) {
@@ -34,13 +31,11 @@ function PageListCard({
           id={page.id}
           title={page.title}
           category={page.category}
+          coverImageUrl={page.coverImageUrl}
           onEdit={(newTitle, newCategory) =>
             onEdit(page.id, newTitle, newCategory)
           }
           onDelete={() => onDelete(page.id)}
-          onLinkPermissionChange={(permission) =>
-            onLinkPermissionChange(page.id, permission)
-          }
           isFavorite={favoriteIds.includes(page.id)}
           onFavoriteChange={(isFavorite) =>
             onFavoriteChange(page.id, isFavorite)

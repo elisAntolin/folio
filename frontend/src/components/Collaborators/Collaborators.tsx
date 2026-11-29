@@ -1,16 +1,14 @@
 import "./Collaborators.css";
 
+import type { Member } from "../../api";
 import Avatar from "../Avatar/Avatar";
 
-function Collaborators() {
-  const name = "Elis Cardoso";
-  const photoUrl = undefined;
+function Collaborators({ members, initials = [] }: { members: Member[]; initials?: string[] }) {
 
   return (
     <div className="users-avatars">
-      <Avatar name={name} photoUrl={photoUrl} />
-      <Avatar name={name} photoUrl={photoUrl} />
-      <Avatar name={name} photoUrl={photoUrl} />
+      {members.map((member) => <Avatar key={member.userId} name={member.email} />)}
+      {initials.map((initial, index) => <Avatar key={index} name={initial} />)}
     </div>
   );
 }

@@ -17,8 +17,19 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 
 CREATE TABLE IF NOT EXISTS categories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL UNIQUE,
-    color VARCHAR(20)
+    name VARCHAR(100) NOT NULL,
+    color VARCHAR(20),
+    icon_url TEXT,
+    owner_user_id UUID REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_owner_name ON categories (owner_user_id, name);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_catalog_name ON categories (name) WHERE owner_user_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS category_default_exclusions (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, category_id)
 );
 
 CREATE TABLE IF NOT EXISTS pages (
@@ -122,6 +133,7 @@ CREATE TABLE IF NOT EXISTS page_permissions (
     page_id UUID NOT NULL,
     user_id UUID NOT NULL,
     role VARCHAR(10) NOT NULL,
+    granted_by UUID NOT NULL REFERENCES users(id),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -185,6 +197,7 @@ CREATE TABLE IF NOT EXISTS page_share_links (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     page_id UUID NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
+    created_by UUID NOT NULL REFERENCES users(id),
     role VARCHAR(10) NOT NULL DEFAULT 'reader',
     expires_at TIMESTAMP,
     revoked_at TIMESTAMP,
@@ -203,6 +216,7 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     token_hash CHAR(64) NOT NULL UNIQUE,
+    family_id UUID NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -261,3 +275,9 @@ CREATE INDEX IF NOT EXISTS idx_page_invitations_email
 INSERT INTO page_contents (page_id)
 SELECT id FROM pages
 ON CONFLICT (page_id) DO NOTHING;
+
+CREATE INDEX IF NOT EXISTS idx_page_share_links_active ON page_share_links (page_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_pages_owner_category ON pages (owner_user_id, category_id, last_edited_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_page_favorites_page ON page_favorites (page_id);
+CREATE INDEX IF NOT EXISTS idx_page_favorites_user_created ON page_favorites (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens (family_id) WHERE revoked_at IS NULL;

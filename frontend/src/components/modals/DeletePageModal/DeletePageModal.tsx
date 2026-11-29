@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Dialog } from "radix-ui";
 import "./DeletePageModal.css";
 import closeIcon from "../../../assets/fechar.svg";
@@ -7,7 +8,7 @@ interface DeletePageModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pageTitle: string;
-  onDelete: () => void;
+  onDelete: () => Promise<boolean>;
 }
 
 function DeletePageModal({
@@ -16,9 +17,13 @@ function DeletePageModal({
   pageTitle,
   onDelete,
 }: DeletePageModalProps) {
-  function handleDelete() {
-    onDelete();
-    onOpenChange(false);
+  const [pending, setPending] = useState(false);
+
+  async function handleDelete() {
+    if (pending) return;
+    setPending(true);
+    const deleted = await onDelete().finally(() => setPending(false));
+    if (deleted) onOpenChange(false);
   }
 
   return (

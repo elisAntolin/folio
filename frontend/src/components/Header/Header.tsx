@@ -1,3 +1,4 @@
+import { getSessionEmail, reportApiError, signOut } from "../../api";
 import { useState } from "react";
 import "./Header.css";
 import logo from "/folio.svg";
@@ -7,9 +8,9 @@ import NotificationPageModal from "../modals/NotificationPageModal/NotificationP
 import UserMenu from "../modals/UserMenu/UserMenu";
 import SettingsModal from "../modals/SettingsModal/SettingsModal";
 
-function Header() {
+function Header({ onAccessDecision }: { onAccessDecision?: (pageId: string) => void }) {
   const navigate = useNavigate();
-  const name = "Elis Cardoso";
+  const name = getSessionEmail();
   const photoUrl = undefined;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -21,16 +22,16 @@ function Header() {
       </Link>
 
       <div className="header-actions">
-        <NotificationPageModal></NotificationPageModal>
+        <NotificationPageModal onAccessDecision={onAccessDecision} />
         <span className="header-divider">|</span>
 
-        <span className="header-user">eliscardoso@gmail.com</span>
+        <span className="header-user">{name}</span>
 
         <UserMenu
           name={name}
           photoUrl={photoUrl}
           onSettingsClick={() => setIsSettingsOpen(true)}
-          onLogout={() => navigate("/login")}
+          onLogout={() => void signOut().then(() => navigate("/login")).catch(reportApiError)}
         />
       </div>
       <SettingsModal open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />

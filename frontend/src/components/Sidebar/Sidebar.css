@@ -55,7 +55,7 @@ aside {
   font: 600 14px / 1.4 var(--sans);
 }
 
-.sidebar-list li > a {
+.sidebar-list li > .sidebar-link {
   display: flex;
   align-items: center;
   gap: var(--space-1);

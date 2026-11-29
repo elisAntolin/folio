@@ -1,17 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { signIn } from "../../api";
 import "../../settings";
 import "./AuthPage.css";
 
 type AuthMode = "login" | "signup" | "recovery";
-type FieldIconName = "mail" | "lock" | "user" | "eye" | "eye-off" | "arrow";
+type FieldIconName = "mail" | "lock" | "eye" | "eye-off" | "arrow";
 
 function FieldIcon({ name }: { name: FieldIconName }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {name === "mail" && <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></>}
       {name === "lock" && <><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>}
-      {name === "user" && <><circle cx="12" cy="8" r="4" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>}
       {(name === "eye" || name === "eye-off") && <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{name === "eye-off" && <path d="m3 3 18 18" />}</>}
       {name === "arrow" && <path d="M4 12h16m-6-6 6 6-6 6" />}
     </svg>
@@ -42,9 +42,29 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const copy = content[mode];
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const sharedToken = state?.sharedToken;
+  const [pending, setPending] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "recovery" || pending) return;
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    const input = mode === "signup" ? { email, password, confirmPassword } : { email, password };
+    const field = event.currentTarget.querySelector<HTMLInputElement>("#auth-password");
+    setPending(true);
+    try {
+      await signIn(mode, input);
+      navigate(typeof sharedToken === "string" && /^[A-Za-z0-9_-]{43}$/.test(sharedToken)
+        ? `/shared/${sharedToken}` : "/", { replace: true });
+    } catch (error) {
+      field?.setCustomValidity(error instanceof Error ? error.message : "Falha na autenticação.");
+      field?.reportValidity();
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -87,11 +107,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             <p>{copy.description}</p>
           </div>
 
-          <form className="auth-form" onSubmit={handleSubmit}>
-            {mode === "signup" && <div className="auth-field">
-              <label htmlFor="auth-name">Nome</label>
-              <div className="auth-input-wrap"><FieldIcon name="user" /><input id="auth-name" name="name" type="text" autoComplete="name" placeholder="Seu nome" required maxLength={100} /></div>
-            </div>}
+          <form className="auth-form" onSubmit={handleSubmit} onChange={(event) => event.currentTarget.querySelector<HTMLInputElement>("#auth-password")?.setCustomValidity("")}>
             <div className="auth-field">
               <label htmlFor="auth-email">E-mail</label>
               <div className="auth-input-wrap"><FieldIcon name="mail" /><input id="auth-email" name="email" type="email" autoComplete="email" placeholder="voce@exemplo.com" required maxLength={254} /></div>
@@ -125,7 +141,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             </div>
           </>}
 
-          <p className="auth-switch">{mode === "login" ? <>Ainda não tem uma conta? <Link to="/cadastro">Criar conta</Link></> : mode === "signup" ? <>Já tem uma conta? <Link to="/login">Entrar</Link></> : <Link to="/login">Voltar para o login</Link>}</p>
+          <p className="auth-switch">{mode === "login" ? <>Ainda não tem uma conta? <Link to="/cadastro" state={state}>Criar conta</Link></> : mode === "signup" ? <>Já tem uma conta? <Link to="/login" state={state}>Entrar</Link></> : <Link to="/login">Voltar para o login</Link>}</p>
         </div>
         <div className="auth-main-footer" aria-hidden="true" />
       </main>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { api } from "../../../api";
+import { useEffect, useState } from "react";
 import { Dialog, Select } from "radix-ui";
 import "./SharePageModal.css";
 import closeIcon from "../../../assets/fechar.svg";
@@ -9,41 +10,72 @@ interface SharePageModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pageTitle: string;
-  publicLink: string;
-  onLinkPermissionChange: (permission: string) => void;
+  pageId: string;
 }
 
 function SharePageModal({
   open,
   onOpenChange,
   pageTitle,
-  publicLink,
-  onLinkPermissionChange,
+  pageId,
 }: SharePageModalProps) {
   const [linkPermission, setLinkPermission] = useState("reader");
   const [copied, setCopied] = useState(false);
 
-  async function handleCopy() {
+  type ShareLink = { id: string; permission: "VIEWER" | "EDITOR"; expiresAt: string | null; revokedAt: string | null };
+  const [activeLink, setActiveLink] = useState<ShareLink>();
+  const [createdUrl, setCreatedUrl] = useState<{ id: string; value: string }>();
+  const url = createdUrl && createdUrl.id === activeLink?.id ? createdUrl.value : "";
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const endpoint = `/pages/${pageId}/share-links`;
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void api<ShareLink[]>(endpoint).then((links) => {
+      if (!active) return;
+      const link = links.find((item) => !item.revokedAt &&
+        (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()));
+      setActiveLink(link);
+      setLinkPermission(link?.permission === "EDITOR" ? "editor" : "reader");
+      setLoaded(true);
+    }).catch((cause: Error) => { if (active) setError(cause.message); });
+    return () => { active = false; };
+  }, [open, endpoint]);
+
+  async function createLink() {
+    setBusy(true);
+    setError("");
+    setCopied(false);
+    const permission = linkPermission === "editor" ? "EDITOR" : "VIEWER";
     try {
-      await navigator.clipboard.writeText(publicLink);
-      setCopied(true);
-    } catch (error) {
-      console.error("Não foi possível copiar o link da página.", error);
-      setCopied(false);
+      const { link, token } = await api<{ link: ShareLink; token: string }>(endpoint, "POST", { permission });
+      setActiveLink(link);
+      setCreatedUrl({ id: link.id, value: new URL(`/shared/${token}`, window.location.origin).href });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o link.");
+    } finally {
+      setBusy(false);
     }
   }
 
-  function handlePermissionChange(value: string) {
-    setLinkPermission(value);
-    onLinkPermissionChange(value);
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setError("Não foi possível copiar. Selecione o link e copie manualmente.");
+    }
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    if (busy) return;
+    setError("");
+    setLoaded(false);
+    setCopied(false);
     onOpenChange(nextOpen);
-    if (!nextOpen) {
-      setLinkPermission("reader");
-      setCopied(false);
-    }
   }
 
   return (
@@ -76,7 +108,8 @@ function SharePageModal({
               <input
                 id="public-page-link"
                 className="share-link"
-                value={publicLink}
+                value={url}
+                placeholder={activeLink ? "Link ativo. Gere outro para copiar uma nova URL." : "Nenhum link ativo"}
                 readOnly
                 aria-label="Link de acesso público"
               />
@@ -87,7 +120,7 @@ function SharePageModal({
             <label className="share-label">Permissão do link</label>
             <Select.Root
               value={linkPermission}
-              onValueChange={handlePermissionChange}
+              onValueChange={setLinkPermission}
             >
               <Select.Trigger className="share-select">
                 <Select.Value />
@@ -115,11 +148,20 @@ function SharePageModal({
             <span className="share-helper">
               {linkPermission === "reader"
                 ? "Qualquer pessoa com o link poderá visualizar esta página."
-                : "Qualquer pessoa com o link poderá editar esta página."}
+                : "Pessoas com o link poderão editar após entrar na conta."}
             </span>
           </div>
 
+          <span className="share-helper">A permissão selecionada será aplicada ao gerar o link.</span>
+          {error && <p role="alert">{error}</p>}
+          {activeLink && <p className="share-helper">
+            Link ativo como {activeLink.permission === "EDITOR" ? "editor" : "leitor"}.
+            Gerar outro desativa o anterior. Membros que já aceitaram mantêm o acesso.
+          </p>}
           <div className="share-footer">
+            <button className={url ? "share-cancel-button" : "share-primary-button"} type="button" disabled={busy || !loaded} onClick={() => void createLink()}>
+              {activeLink ? "Gerar novo link" : "Gerar link"}
+            </button>
             <Dialog.Close asChild>
               <button className="share-cancel-button" type="button">
                 Cancelar
@@ -129,6 +171,7 @@ function SharePageModal({
               type="button"
               className="share-primary-button"
               onClick={handleCopy}
+              disabled={!url || busy || !loaded}
             >
               {copied ? "Copiado!" : "Copiar"}
             </button>

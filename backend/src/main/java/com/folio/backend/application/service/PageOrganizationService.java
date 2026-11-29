@@ -40,6 +40,11 @@ public class PageOrganizationService implements PageQueries {
         return repository.list(user, scope, category, uncategorized, size, (long) page * size);
     }
 
+    public List<PageSummary> children(UUID parent, UUID user) {
+        authorization.requireAccess(parent, user);
+        return repository.children(parent, user);
+    }
+
     @Override
     public List<PageSummary> search(String query, UUID user, UUID category, boolean uncategorized, boolean favorites) {
         validateCategory(user, category, uncategorized);

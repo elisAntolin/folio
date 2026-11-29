@@ -11,8 +11,8 @@ interface CoverGalleryModalProps {
   open: boolean;
   coverImage: string | null;
   onOpenChange: (open: boolean) => void;
-  onCoverChange: (image: string) => void;
-  onCoverRemove: () => void;
+  onCoverChange: (image: string) => Promise<void>;
+  onCoverRemove: () => Promise<void>;
 }
 
 type CoverTab = "gallery" | "upload";
@@ -46,9 +46,14 @@ function CoverGalleryModal({
     }
   }
 
-  function handleGallerySelect() {
-    onCoverChange(capa);
-    onOpenChange(false);
+  async function saveCover(image: string | null) {
+    try {
+      if (image === null) await onCoverRemove();
+      else await onCoverChange(image);
+      handleOpenChange(false);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Não foi possível salvar a capa.");
+    }
   }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -70,8 +75,7 @@ function CoverGalleryModal({
         return;
       }
 
-      onCoverChange(reader.result);
-      onOpenChange(false);
+      void saveCover(reader.result);
     };
     reader.onerror = () => {
       setErrorMessage("Não foi possível carregar a imagem.");
@@ -94,8 +98,7 @@ function CoverGalleryModal({
         return;
       }
 
-      onCoverChange(reader.result);
-      onOpenChange(false);
+      void saveCover(reader.result);
     };
     reader.onerror = () => setErrorMessage("Não foi possível carregar a imagem.");
     reader.readAsDataURL(file);
@@ -158,7 +161,7 @@ function CoverGalleryModal({
                       className={`cover-gallery-option ${
                         coverImage === capa ? "selected" : ""
                       }`}
-                      onClick={handleGallerySelect}
+                      onClick={() => void saveCover(capa)}
                       aria-label="Selecionar capa nativa"
                     >
                       <img src={capa} alt="Capa nativa" />
@@ -178,8 +181,7 @@ function CoverGalleryModal({
                         }`}
                         style={{ backgroundColor: color }}
                         onClick={() => {
-                          onCoverChange(color);
-                          onOpenChange(false);
+                          void saveCover(color);
                         }}
                         aria-label={`Selecionar cor ${color}`}
                       />
@@ -239,8 +241,7 @@ function CoverGalleryModal({
               type="button"
               className="cover-gallery-remove"
               onClick={() => {
-                onCoverRemove();
-                onOpenChange(false);
+                void saveCover(null);
               }}
             >
               <img src={trashIcon} alt="" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useParams } from "react-router";
+import { useParams } from "react-router";
 import "./PageDocument.css";
 import BlockEditor from "../BlockEditor/BlockEditor";
 import type { BlockEditorProps } from "../BlockEditor/BlockEditor";
@@ -8,12 +8,14 @@ import capa from "../../assets/capa.jpg";
 import editImageIcon from "../../assets/editar-imagem.svg";
 import CoverGalleryModal from "../modals/CoverGalleryModal/CoverGalleryModal";
 
-function PageDocument({ initialContent, onChange }: BlockEditorProps) {
+type PageDocumentProps = BlockEditorProps & {
+  coverImageUrl: string | null;
+  onCoverChange?: (image: string | null) => Promise<void>;
+};
+
+function PageDocument({ initialContent, onChange, editable, coverImageUrl, onCoverChange }: PageDocumentProps) {
   const { id } = useParams();
-  const location = useLocation();
-  const [coverImage, setCoverImage] = useState<string | null>(() =>
-    location.state?.isNewPage ? null : capa,
-  );
+  const coverImage = coverImageUrl === "/folio-cover.jpg" ? capa : coverImageUrl;
   const [isCoverGalleryOpen, setIsCoverGalleryOpen] = useState(false);
 
   return (
@@ -32,27 +34,27 @@ function PageDocument({ initialContent, onChange }: BlockEditorProps) {
             <div className="page-document-cover-empty" />
           )}
 
-          <button
+          {editable && onCoverChange && <button
             className="page-document-edit-image"
             title="Alterar imagem da capa"
-            onClick={() => setIsCoverGalleryOpen(true)}
+            onClick={() => { if (editable) setIsCoverGalleryOpen(true); }}
           >
             <img src={editImageIcon} alt="" />
-          </button>
+          </button>}
         </div>
 
         <div className="page-document-body">
-          <BlockEditor key={id} initialContent={initialContent} onChange={onChange} />
+          <BlockEditor key={id} initialContent={initialContent} onChange={onChange} editable={editable} />
         </div>
       </div>
 
-      <CoverGalleryModal
+      {onCoverChange && <CoverGalleryModal
         open={isCoverGalleryOpen}
         coverImage={coverImage}
         onOpenChange={setIsCoverGalleryOpen}
-        onCoverChange={setCoverImage}
-        onCoverRemove={() => setCoverImage(null)}
-      />
+        onCoverChange={(image) => onCoverChange(image === capa ? '/folio-cover.jpg' : image)}
+        onCoverRemove={() => onCoverChange(null)}
+      />}
     </>
   );
 }

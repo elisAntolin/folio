@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { api, reportApiError, type Member } from "../../../api";
+import { useEffect, useState } from "react";
 import { Dialog, Select } from "radix-ui";
 import "../SharePageModal/SharePageModal.css";
 
@@ -10,23 +11,58 @@ interface InternalMemberModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pageTitle: string;
-  onInvite: (email: string, permission: string) => void;
+  pageId?: string;
+  onInvite?: (email: string, permission: string) => Promise<void>;
 }
 
 function InternalMemberModal({
   open,
   onOpenChange,
   pageTitle,
+  pageId,
   onInvite,
 }: InternalMemberModalProps) {
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState("editor");
 
-  function handleInvite() {
+  const [members, setMembers] = useState<Member[]>([]);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const endpoint = `/pages/${pageId}/permissions`;
+  useEffect(() => {
+    if (!open || !pageId) return;
+    let active = true;
+    void api<Member[]>(endpoint).then((items) => {
+      if (active) setMembers(items.filter((member) => member.permission !== "OWNER"));
+    }).catch((cause: Error) => { if (active) setError(cause.message); });
+    return () => { active = false; };
+  }, [open, pageId, endpoint, revision]);
+
+  async function updateMember(member: Member, permission?: "VIEWER" | "EDITOR") {
+    setSaving(true);
+    setError("");
+    try {
+      await api(`${endpoint}/${member.userId}`, permission ? "PATCH" : "DELETE", permission ? { permission } : undefined);
+      setRevision((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar o acesso.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleInvite() {
     const normalizedEmail = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return;
-    onInvite(normalizedEmail, permission);
-    setEmail("");
+    if (!onInvite) return;
+    try {
+      await onInvite(normalizedEmail, permission);
+      setEmail("");
+      setRevision((value) => value + 1);
+    } catch (error) {
+      reportApiError(error);
+    }
   }
 
   function handleOpenChange(nextOpen: boolean) {
@@ -34,6 +70,8 @@ function InternalMemberModal({
     if (!nextOpen) {
       setEmail("");
       setPermission("editor");
+      setMembers([]);
+      setError("");
     }
   }
 
@@ -59,6 +97,18 @@ function InternalMemberModal({
             </Dialog.Close>
           </div>
 
+          {error && <p role="alert">{error}</p>}
+          {members.length > 0 && <section aria-label="Membros com acesso">
+            <ul>{members.map((member) => <li key={member.userId}>
+              <span>{member.email}</span>{" "}
+              <select aria-label={`Permissão de ${member.email}`} value={member.permission} disabled={saving}
+                onChange={(event) => void updateMember(member, event.target.value === "EDITOR" ? "EDITOR" : "VIEWER")}>
+                <option value="VIEWER">Leitor</option>
+                <option value="EDITOR">Editor</option>
+              </select>{" "}
+              <button type="button" disabled={saving} onClick={() => void updateMember(member)}>Remover</button>
+            </li>)}</ul>
+          </section>}
           <div className="share-section">
             <label className="share-label" htmlFor="internal-member-email">
               Convidar pessoas por e-mail
