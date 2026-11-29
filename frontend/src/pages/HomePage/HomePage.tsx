@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import { useEffect, useState } from "react";
 import { api, listPages, reportApiError, type PageSummary } from "../../api";
 import { getCategoryId, getCategoryName } from "../../categories";
@@ -22,19 +21,9 @@ function HomePage() {
 
   useEffect(() => {
     let active = true;
-    async function loadSharedPages() {
-      const results: PageSummary[] = [];
-      const size = 100;
-      for (let page = 0; active; page += 1) {
-        const batch = await api<PageSummary[]>(`/pages/shared-with-me?page=${page}&size=${size}`);
-        results.push(...batch);
-        if (batch.length < size) {
-          if (active) setSharedPages(results);
-          return;
-        }
-      }
-    }
-    void loadSharedPages().catch(reportApiError);
+    void listPages("/pages/shared-with-me").then((results) => {
+      if (active) setSharedPages(results);
+    }).catch(reportApiError);
     return () => { active = false; };
   }, []);
 
@@ -82,9 +71,28 @@ function HomePage() {
     return updatePages(api(`/pages/${id}/favorite`, isFavorite ? "PUT" : "DELETE"));
   }
 
+  const sharedGroups = new Map<string, PageSummary>();
+  const ownedIds = new Set(pages.map((page) => page.id));
+  const search = query.trim().toLocaleLowerCase("pt-BR");
+  for (const page of sharedPages) {
+    const groupId = page.rootId;
+    if (ownedIds.has(groupId)) continue;
+    const existing = sharedGroups.get(groupId);
+    if (!existing || page.id === groupId) sharedGroups.set(groupId, page);
+  }
+
   const favoriteIds = pages.filter((page) => page.favorite).map(({ id }) => id);
-  const filteredPages: HomePageItem[] = pages
-    .map((page) => ({ ...page, category: getCategoryName(page.categoryId) }))
+  const filteredPages: HomePageItem[] = [
+    ...pages.map((page) => ({ ...page, category: getCategoryName(page.categoryId) })),
+    ...Array.from(sharedGroups, ([groupId, page]) => ({
+      id: page.id,
+      title: page.rootTitle,
+      category: getCategoryName(null),
+      coverImageUrl: page.id === groupId ? page.coverImageUrl : null,
+      favorite: false,
+      readOnly: true,
+    })).filter((page) => page.title.toLocaleLowerCase("pt-BR").includes(search)),
+  ]
     .filter((page) =>
       (selectedCategories.length === 0 || selectedCategories.includes(page.category)) &&
       (!showFavorites || page.favorite),
@@ -124,12 +132,6 @@ function HomePage() {
             />
           )}
         </section>
-        {sharedPages.length > 0 && <section className="pages-section">
-          <h2>Compartilhadas comigo</h2>
-          <ul>{sharedPages.map((page) => <li key={page.id}>
-            <Link to={`/pages/${page.id}`}>{page.title}</Link>
-          </li>)}</ul>
-        </section>}
       </main>
     </div>
   );

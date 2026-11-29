@@ -11,6 +11,7 @@ import PageActionsMenu from "../modals/PageActionsMenu/PageActionsMenu";
 
 interface PageItemProps {
   id: string;
+  readOnly?: boolean;
   title: string;
   category: string;
   onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
@@ -22,6 +23,7 @@ interface PageItemProps {
 
 function PageItem({
   id,
+  readOnly = false,
   title,
   category,
   onEdit,
@@ -53,7 +55,7 @@ function PageItem({
             Recente
           </span>
 
-          <PageActionsMenu
+          {!readOnly && <PageActionsMenu
             currentTitle={title}
             currentCategory={category}
             pageId={id}
@@ -61,7 +63,7 @@ function PageItem({
             onDelete={onDelete}
             isFavorite={isFavorite}
             onFavoriteChange={onFavoriteChange}
-          />
+          />}
         </div>
 
         <div className="page-item-details">

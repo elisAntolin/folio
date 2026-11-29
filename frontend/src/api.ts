@@ -6,6 +6,8 @@ export type PageSummary = {
   id: string;
   categoryId: string | null;
   parentId: string | null;
+  rootId: string;
+  rootTitle: string;
   title: string;
   coverImageUrl: string | null;
   permission: Permission;
@@ -94,11 +96,11 @@ export async function api<T = void>(path: string, method = "GET", body?: object)
   return undefined as T;
 }
 
-export async function listPages() {
+export async function listPages(path = "/pages") {
   const pages: PageSummary[] = [];
   const size = 100;
   for (let page = 0; ; page += 1) {
-    const batch = await api<PageSummary[]>(`/pages?page=${page}&size=${size}`);
+    const batch = await api<PageSummary[]>(`${path}?page=${page}&size=${size}`);
     pages.push(...batch);
     if (batch.length < size) return pages;
   }

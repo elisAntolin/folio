@@ -15,11 +15,12 @@ import java.util.UUID;
 public class PageOrganizationRepository {
     private static final RowMapper<PageSummary> SUMMARY = (rs, row) -> new PageSummary(
             rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class), rs.getObject("parent_page_id", UUID.class),
-            rs.getString("title"), rs.getString("cover_image_url"),
+            rs.getObject("root_id", UUID.class), rs.getString("root_title"), rs.getString("title"), rs.getString("cover_image_url"),
             PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"));
 
     private static final String COLUMNS = """
             p.id, p.parent_page_id, CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
+            COALESCE(root.id, p.id) AS root_id, COALESCE(root.title, p.title) AS root_title,
             p.title, p.cover_image_url,
             CASE WHEN p.owner_user_id = a.user_id THEN 'OWNER'
                  WHEN pp.role = 'editor' THEN 'EDITOR' ELSE 'VIEWER' END AS permission,
@@ -29,6 +30,16 @@ public class PageOrganizationRepository {
     private static final String JOINS = """
             LEFT JOIN page_permissions pp ON pp.page_id = p.id AND pp.user_id = a.user_id
             LEFT JOIN page_favorites f ON f.page_id = p.id AND f.user_id = a.user_id
+            LEFT JOIN LATERAL (
+                WITH RECURSIVE ancestors AS (
+                    SELECT p.id, p.parent_page_id, p.title
+                    UNION
+                    SELECT parent.id, parent.parent_page_id, parent.title
+                    FROM pages parent JOIN ancestors child ON parent.id = child.parent_page_id
+                    WHERE parent.deleted_at IS NULL
+                )
+                SELECT id, title FROM ancestors WHERE parent_page_id IS NULL
+            ) root ON TRUE
             """;
 
     private final JdbcTemplate jdbc;

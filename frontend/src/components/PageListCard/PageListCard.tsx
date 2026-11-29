@@ -6,6 +6,7 @@ export interface HomePageItem {
   title: string;
   category: string;
   coverImageUrl: string | null;
+  readOnly?: boolean;
 }
 
 interface PageListCardProps {
@@ -29,6 +30,7 @@ function PageListCard({
         <PageCard
           key={page.id}
           id={page.id}
+          readOnly={page.readOnly}
           title={page.title}
           category={page.category}
           coverImageUrl={page.coverImageUrl}

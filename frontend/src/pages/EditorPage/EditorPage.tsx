@@ -139,7 +139,7 @@ function EditorPage() {
       <Header onAccessDecision={refreshMembers} />
       <div className="editor-body">
         {permission === "OWNER" ? <Sidebar page={current?.page} onEdit={applyPageSummary} onInvite={refreshMembers} />
-          : current && <SharedSidebar title={current.page.title} />}
+          : current && <SharedSidebar title={current.page.title} page={current.page} />}
         <div className="editor-content">
           <main className="editor-main">
             <div className="colaboration-bar">

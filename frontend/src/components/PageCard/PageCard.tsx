@@ -11,6 +11,7 @@ import studyIcon from "../../assets/categoria-estudo.svg";
 
 interface PageCardProps {
   id: string;
+  readOnly?: boolean;
   title: string;
   category: string;
   onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
@@ -22,6 +23,7 @@ interface PageCardProps {
 
 function PageCard({
   id,
+  readOnly = false,
   title,
   category,
   onEdit,
@@ -42,7 +44,7 @@ function PageCard({
           Recente
         </span>
         <div className="page-card-actions">
-          <PageActionsMenu
+          {!readOnly && <PageActionsMenu
             currentTitle={title}
             currentCategory={category}
             pageId={id}
@@ -50,7 +52,7 @@ function PageCard({
             onDelete={onDelete}
             isFavorite={isFavorite}
             onFavoriteChange={onFavoriteChange}
-          />
+          />}
         </div>
       </div>
 

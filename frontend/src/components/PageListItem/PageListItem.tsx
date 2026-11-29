@@ -23,6 +23,7 @@ function PageListItem({
         <PageItem
           key={page.id}
           id={page.id}
+          readOnly={page.readOnly}
           title={page.title}
           category={page.category}
           coverImageUrl={page.coverImageUrl}
