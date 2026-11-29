@@ -4,11 +4,10 @@ import "./Header.css";
 import logo from "/folio.svg";
 import { Link, useNavigate } from "react-router";
 
-import NotificationPageModal from "../modals/NotificationPageModal/NotificationPageModal";
 import UserMenu from "../modals/UserMenu/UserMenu";
 import SettingsModal from "../modals/SettingsModal/SettingsModal";
 
-function Header({ onAccessDecision }: { onAccessDecision?: (pageId: string) => void }) {
+function Header() {
   const navigate = useNavigate();
   const name = getSessionEmail();
   const photoUrl = undefined;
@@ -22,8 +21,6 @@ function Header({ onAccessDecision }: { onAccessDecision?: (pageId: string) => v
       </Link>
 
       <div className="header-actions">
-        <NotificationPageModal onAccessDecision={onAccessDecision} />
-        <span className="header-divider">|</span>
 
         <span className="header-user">{name}</span>
 
