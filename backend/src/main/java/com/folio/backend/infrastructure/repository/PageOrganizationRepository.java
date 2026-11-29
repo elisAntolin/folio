@@ -20,40 +20,47 @@ public class PageOrganizationRepository {
             PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"),
             rs.getObject("last_edited_at", OffsetDateTime.class));
 
+    private static final String CHILD_LAST_EDIT = """
+            (SELECT MAX(child.last_edited_at)
+             FROM pages child
+             WHERE child.parent_page_id = p.id AND child.deleted_at IS NULL
+               AND (child.owner_user_id = a.user_id OR EXISTS (
+                   SELECT 1 FROM page_permissions permission
+                   WHERE permission.page_id = child.id AND permission.user_id = a.user_id
+               )))
+            """;
+
     private static final String COLUMNS = """
-            p.id, p.parent_page_id, CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
-            COALESCE(root.id, p.id) AS root_id, COALESCE(root.title, p.title) AS root_title,
+            p.id, p.parent_page_id,
+            CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
+            COALESCE(parent.id, p.id) AS root_id, COALESCE(parent.title, p.title) AS root_title,
             p.title, p.cover_image_url,
             CASE WHEN p.owner_user_id = a.user_id THEN 'OWNER'
                  WHEN pp.role = 'editor' THEN 'EDITOR' ELSE 'VIEWER' END AS permission,
             f.user_id IS NOT NULL AS favorite,
-            GREATEST(p.last_edited_at, tree.last_edit) AT TIME ZONE current_setting('TimeZone') AS last_edited_at
+            (CASE WHEN p.parent_page_id IS NULL AND p.owner_user_id = a.user_id
+                  THEN GREATEST(p.last_edited_at, %s)
+                  ELSE p.last_edited_at END)
+                AT TIME ZONE current_setting('TimeZone') AS last_edited_at
+            """.formatted(CHILD_LAST_EDIT);
+
+    private static final String OWNED_COLUMNS = """
+            p.id, p.parent_page_id, p.category_id,
+            p.id AS root_id, p.title AS root_title, p.title, p.cover_image_url,
+            'OWNER' AS permission, f.user_id IS NOT NULL AS favorite,
+            GREATEST(p.last_edited_at, %s)
+                AT TIME ZONE current_setting('TimeZone') AS last_edited_at
+            """.formatted(CHILD_LAST_EDIT);
+
+    private static final String FAVORITE_JOIN = """
+            LEFT JOIN page_favorites f ON f.page_id = p.id AND f.user_id = a.user_id
             """;
 
     private static final String JOINS = """
             LEFT JOIN page_permissions pp ON pp.page_id = p.id AND pp.user_id = a.user_id
-            LEFT JOIN page_favorites f ON f.page_id = p.id AND f.user_id = a.user_id
-            LEFT JOIN LATERAL (
-                WITH RECURSIVE ancestors AS (
-                    SELECT p.id, p.parent_page_id, p.title
-                    UNION
-                    SELECT parent.id, parent.parent_page_id, parent.title
-                    FROM pages parent JOIN ancestors child ON parent.id = child.parent_page_id
-                    WHERE parent.deleted_at IS NULL
-                )
-                SELECT id, title FROM ancestors WHERE parent_page_id IS NULL
-            ) root ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT MAX(child.last_edited_at) AS last_edit
-                FROM pages child
-                WHERE p.parent_page_id IS NULL AND p.owner_user_id = a.user_id
-                  AND child.parent_page_id = p.id AND child.deleted_at IS NULL
-                  AND (child.owner_user_id = a.user_id OR EXISTS (
-                      SELECT 1 FROM page_permissions permission
-                      WHERE permission.page_id = child.id AND permission.user_id = a.user_id
-                  ))
-            ) tree ON TRUE
-            """;
+            LEFT JOIN pages parent ON parent.id = p.parent_page_id
+                AND parent.parent_page_id IS NULL AND parent.deleted_at IS NULL
+            """ + FAVORITE_JOIN;
 
     private final JdbcTemplate jdbc;
     public PageOrganizationRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -73,6 +80,8 @@ public class PageOrganizationRepository {
             case SHARED -> "p.owner_user_id <> a.user_id AND pp.user_id IS NOT NULL";
             case FAVORITES -> "f.user_id IS NOT NULL AND (p.owner_user_id = a.user_id OR pp.user_id IS NOT NULL)";
         };
+        boolean owned = scope == Scope.OWNED;
+        String categoryAccess = owned ? "" : "p.owner_user_id = a.user_id AND ";
         String order = scope == Scope.FAVORITES ? "f.created_at DESC" : "last_edited_at DESC";
         return jdbc.query("""
                 WITH args AS (SELECT CAST(? AS UUID) AS user_id, CAST(? AS UUID) AS category_id)
@@ -80,10 +89,11 @@ public class PageOrganizationRepository {
                 FROM pages p CROSS JOIN args a
                 %s
                 WHERE p.deleted_at IS NULL AND (%s)
-                  AND (a.category_id IS NULL OR (p.owner_user_id = a.user_id AND p.category_id = a.category_id))
-                  AND (NOT ? OR (p.owner_user_id = a.user_id AND p.category_id IS NULL))
+                  AND (a.category_id IS NULL OR (%sp.category_id = a.category_id))
+                  AND (NOT ? OR (%sp.category_id IS NULL))
                 ORDER BY %s, p.id LIMIT ? OFFSET ?
-                """.formatted(COLUMNS, JOINS, scopeCondition, order),
+                """.formatted(owned ? OWNED_COLUMNS : COLUMNS, owned ? FAVORITE_JOIN : JOINS,
+                        scopeCondition, categoryAccess, categoryAccess, order),
                 SUMMARY, user, category, uncategorized, limit, offset);
     }
 
