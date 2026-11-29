@@ -50,8 +50,8 @@ export default function SharedSidebar({ title, page }: { title: string; page?: P
           <ul className="sidebar-list">
             <li>
               {parent && parent.id !== pageId
-                ? <Link className="sidebar-link sidebar-link-home" to={`/pages/${parent.id}`}>{heading}</Link>
-                : <span className="sidebar-link sidebar-link-home" aria-current={parent || !page ? "page" : undefined}>{heading}</span>}
+                ? <Link className="sidebar-link" to={`/pages/${parent.id}`}>{heading}</Link>
+                : <span className={`sidebar-link${parent || !page ? " sidebar-link-home" : ""}`} aria-current={parent || !page ? "page" : undefined}>{heading}</span>}
               {visible.length > 0 && <ul>{visible.map((item) => (
                 <li className="sidebar-list-item" key={item.id}>
                   <Link className="sidebar-link" to={`/pages/${item.id}`} aria-current={item.id === pageId ? "page" : undefined}>

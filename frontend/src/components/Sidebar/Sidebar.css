@@ -150,3 +150,5 @@ aside {
   .sidebar { width: 100%; max-width: none; padding: var(--space-4); }
   .sidebar-navigation { max-height: 240px; overflow-y: auto; }
 }
+
+.sidebar-list-item:has(.sidebar-link[aria-current="page"]) { background: var(--surface-subtle); border-radius: var(--radius-md); }

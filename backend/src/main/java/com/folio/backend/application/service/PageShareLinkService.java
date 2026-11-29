@@ -8,13 +8,15 @@ import com.folio.backend.application.sharing.PageShareLink;
 import com.folio.backend.infrastructure.repository.PageShareLinkRepository;
 import com.folio.backend.infrastructure.repository.PagePermissionRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -23,7 +25,8 @@ import java.util.UUID;
 
 @Service
 public class PageShareLinkService {
-    private final SecureRandom random = new SecureRandom();
+    @Value("${spring.jwt.secret}")
+    private String tokenSecret;
     private final PageShareLinkRepository links;
     private final PageAuthorizationService authorization;
     private final PageContentService content;
@@ -47,11 +50,45 @@ public class PageShareLinkService {
         lockOwner(page, actor);
         String role = PageSharingService.role(permission);
         validateExpiration(expiresAt);
-        byte[] secret = new byte[32];
-        random.nextBytes(secret);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
+        UUID id = UUID.randomUUID();
+        String token = tokenFor(id);
         links.revokeAll(page);
-        return new PageShareLink.Created(links.create(page, actor, role, hash(token), expiresAt), token);
+        return new PageShareLink.Created(links.create(id, page, actor, role, hash(token), expiresAt), token);
+    }
+
+    @Transactional
+    public PageShareLink.Created ensure(UUID page, UUID actor) {
+        lockOwner(page, actor);
+        var active = links.list(page).stream()
+                .filter(link -> link.revokedAt() == null
+                        && (link.expiresAt() == null || link.expiresAt().isAfter(Instant.now())))
+                .findFirst();
+        return active.isPresent() ? recover(page, actor, active.get().id())
+                : create(page, actor, PageAccessLevel.VIEWER, null);
+    }
+
+    public PageShareLink.Created recover(UUID page, UUID actor, UUID linkId) {
+        authorization.requireOwner(page, actor);
+        PageShareLink link = links.list(page).stream()
+                .filter(item -> item.id().equals(linkId) && item.revokedAt() == null
+                        && (item.expiresAt() == null || item.expiresAt().isAfter(Instant.now())))
+                .findFirst().orElseThrow(PageNotFound::new);
+        String token = tokenFor(link.id());
+        if (links.find(hash(token)).filter(target -> target.link().id().equals(linkId)).isEmpty()) {
+            throw new PageAccessException.Conflict("Este link antigo não pode ser recuperado. Crie um novo link para substituí-lo.");
+        }
+        return new PageShareLink.Created(link, token);
+    }
+
+    private String tokenFor(UUID id) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(Base64.getDecoder().decode(tokenSecret), "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    mac.doFinal(("folio-share-link:" + id).getBytes(StandardCharsets.US_ASCII)));
+        } catch (java.security.GeneralSecurityException error) {
+            throw new IllegalStateException(error);
+        }
     }
 
     @Transactional

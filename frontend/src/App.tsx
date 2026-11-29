@@ -11,8 +11,17 @@ import AuthPage from "./pages/AuthPage/AuthPage";
 function App() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const [errorMessage, setErrorMessage] = useState("");
   const [ready, setReady] = useState(false);
   const protectedPage = pathname === "/" || pathname.startsWith("/pages/");
+
+  useEffect(() => {
+    function showError(event: Event) {
+      setErrorMessage((event as CustomEvent<string>).detail);
+    }
+    window.addEventListener("folio-api-error", showError);
+    return () => window.removeEventListener("folio-api-error", showError);
+  }, []);
 
   useEffect(() => {
     if (!protectedPage) return;
@@ -38,6 +47,11 @@ function App() {
   }, [pathname]);
 
   return (
+    <>
+    {errorMessage && <div role="alert" className="api-error-notice">
+      <span>{errorMessage}</span>
+      <button type="button" aria-label="Fechar mensagem" onClick={() => setErrorMessage("")}>×</button>
+    </div>}
     <Routes>
       <Route path="/login" element={<AuthPage key="login" mode="login" />} />
       <Route path="/cadastro" element={<AuthPage key="signup" mode="signup" />} />
@@ -46,6 +60,7 @@ function App() {
       <Route path="/shared/:token" element={<SharedPage key={pathname} />} />
       <Route path="/pages/:id" element={ready ? <EditorPage /> : null} />
     </Routes>
+    </>
   );
 }
 

@@ -34,7 +34,7 @@ export default function SharedPage() {
 
       const response = await fetch(`/api${endpoint}`, { referrerPolicy: "no-referrer" });
       if (response.status === 401) {
-        if (active) setState("login");
+        if (active) navigate("/login", { replace: true, state: { sharedToken: token } });
         return;
       }
       if (!response.ok) throw new Error("Este link está inválido, expirado ou revogado.");

@@ -57,6 +57,8 @@ function InternalMemberModal({
   const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState("");
   const selectedMember = members.find((member) => member.userId === selectedId);
+  const [pending, setPending] = useState<Record<string, string>>({});
+  const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const endpoint = `/pages/${pageId}/permissions`;
   useEffect(() => {
@@ -69,15 +71,23 @@ function InternalMemberModal({
     return () => { active = false; };
   }, [open, pageId, endpoint]);
 
-  async function updateMember(member: Member, permission?: "VIEWER" | "EDITOR") {
+  async function saveChanges() {
     setSaving(true);
     setError("");
+    setSuccess("");
     try {
-      await api(`${endpoint}/${member.userId}`, permission ? "PATCH" : "DELETE", permission ? { permission } : undefined);
-      setMembers((items) => permission
-        ? items.map((item) => item.userId === member.userId ? { ...item, permission } : item)
-        : items.filter((item) => item.userId !== member.userId));
-      if (!permission) setSelectedId("");
+      for (const [id, permission] of Object.entries(pending)) {
+        await api(`${endpoint}/${id}`, permission === "REMOVE" ? "DELETE" : "PATCH",
+          permission === "REMOVE" ? undefined : { permission });
+        setPending((items) => {
+          const next = { ...items };
+          delete next[id];
+          return next;
+        });
+      }
+      const items = await api<Member[]>(endpoint);
+      setMembers(items.filter((member) => member.permission !== "OWNER"));
+      setSuccess("Alterações salvas.");
       onMembersChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível atualizar o acesso.");
@@ -89,6 +99,8 @@ function InternalMemberModal({
   function handleOpenChange(nextOpen: boolean) {
     if (saving) return;
     if (!nextOpen) {
+      setPending({});
+      setSuccess("");
       setSelectedId("");
       setMembers([]);
       setError("");
@@ -120,6 +132,7 @@ function InternalMemberModal({
           </div>
 
           {error && <p role="alert">{error}</p>}
+          {success && <p role="status">{success}</p>}
           <div className="share-section">
             <label className="share-label" htmlFor="member-select">Membro</label>
             <MemberSelect id="member-select" value={selectedId}
@@ -132,10 +145,18 @@ function InternalMemberModal({
 
           {selectedMember && <div className="share-permission">
             <label className="share-label" htmlFor="member-permission">Nível de acesso</label>
-            <MemberSelect id="member-permission" value={selectedMember.permission}
+            <MemberSelect id="member-permission" value={pending[selectedMember.userId] ?? selectedMember.permission}
               disabled={saving}
-              options={[{ value: "VIEWER", label: "Leitor" }, { value: "EDITOR", label: "Editor" }]}
-              onChange={(value) => void updateMember(selectedMember, value === "EDITOR" ? "EDITOR" : "VIEWER")}
+              options={[{ value: "VIEWER", label: "Leitor" }, { value: "EDITOR", label: "Editor" }, { value: "REMOVE", label: "Remover acesso" }]}
+              onChange={(value) => {
+                setSuccess("");
+                setPending((items) => {
+                  const next = { ...items };
+                  if (value === selectedMember.permission) delete next[selectedMember.userId];
+                  else next[selectedMember.userId] = value;
+                  return next;
+                });
+              }}
             />
           </div>}
 
@@ -143,8 +164,8 @@ function InternalMemberModal({
             <Dialog.Close asChild>
               <button className="share-cancel-button" type="button" disabled={saving}>Fechar</button>
             </Dialog.Close>
-            {selectedMember && <button className="share-primary-button" type="button" disabled={saving}
-              onClick={() => void updateMember(selectedMember)}>Remover acesso</button>}
+            <button className="share-primary-button" type="button" disabled={saving || Object.keys(pending).length === 0}
+              onClick={() => void saveChanges()}>Salvar</button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

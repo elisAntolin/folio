@@ -34,6 +34,19 @@ public class PageShareLinkController {
                 .body(service.create(pageId, user.id(), input.permission(), input.expiresAt()));
     }
 
+    @PostMapping("/ensure")
+    public ResponseEntity<PageShareLink.Created> ensure(@PathVariable UUID pageId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.ensure(pageId, user.id()));
+    }
+
+    @GetMapping("/{linkId}/token")
+    public ResponseEntity<PageShareLink.Created> recover(@PathVariable UUID pageId, @PathVariable UUID linkId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(service.recover(pageId, user.id(), linkId));
+    }
+
     @PatchMapping("/{linkId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void change(@PathVariable UUID pageId, @PathVariable UUID linkId, @RequestBody LinkInput input,

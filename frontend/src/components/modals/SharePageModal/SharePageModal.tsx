@@ -28,34 +28,57 @@ function SharePageModal({
   const url = createdUrl && createdUrl.id === activeLink?.id ? createdUrl.value : "";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [legacyLink, setLegacyLink] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const endpoint = `/pages/${pageId}/share-links`;
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void api<ShareLink[]>(endpoint).then((links) => {
+    void api<{ link: ShareLink; token: string }>(`${endpoint}/ensure`, "POST").then(({ link, token }) => {
       if (!active) return;
-      const link = links.find((item) => !item.revokedAt &&
-        (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()));
       setActiveLink(link);
-      setLinkPermission(link?.permission === "EDITOR" ? "editor" : "reader");
+      setCreatedUrl({ id: link.id, value: new URL(`/shared/${token}`, window.location.origin).href });
+      setLinkPermission(link.permission === "EDITOR" ? "editor" : "reader");
       setLoaded(true);
-    }).catch((cause: Error) => { if (active) setError(cause.message); });
+    }).catch((cause: Error) => {
+      if (active) {
+        setError(cause.message);
+        setLegacyLink(cause.message.includes("link antigo"));
+      }
+    })
+      .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [open, endpoint]);
 
-  async function createLink() {
+  async function replaceLegacyLink() {
     setBusy(true);
     setError("");
-    setCopied(false);
-    const permission = linkPermission === "editor" ? "EDITOR" : "VIEWER";
     try {
-      const { link, token } = await api<{ link: ShareLink; token: string }>(endpoint, "POST", { permission });
+      const { link, token } = await api<{ link: ShareLink; token: string }>(endpoint, "POST", { permission: "VIEWER" });
       setActiveLink(link);
       setCreatedUrl({ id: link.id, value: new URL(`/shared/${token}`, window.location.origin).href });
+      setLinkPermission("reader");
+      setLegacyLink(false);
+      setLoaded(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o link.");
+      setError(cause instanceof Error ? cause.message : "Não foi possível substituir o link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePermission(value: string) {
+    if (!activeLink || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const permission = value === "editor" ? "EDITOR" : "VIEWER";
+      await api(`${endpoint}/${activeLink.id}`, "PATCH", { permission, expiresAt: activeLink.expiresAt });
+      setActiveLink({ ...activeLink, permission });
+      setLinkPermission(value);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar o link.");
     } finally {
       setBusy(false);
     }
@@ -73,6 +96,7 @@ function SharePageModal({
   function handleOpenChange(nextOpen: boolean) {
     if (busy) return;
     setError("");
+    setLegacyLink(false);
     setLoaded(false);
     setCopied(false);
     onOpenChange(nextOpen);
@@ -120,7 +144,8 @@ function SharePageModal({
             <label className="share-label">Permissão do link</label>
             <Select.Root
               value={linkPermission}
-              onValueChange={setLinkPermission}
+              onValueChange={(value) => void changePermission(value)}
+              disabled={busy || !loaded}
             >
               <Select.Trigger className="share-select">
                 <Select.Value />
@@ -152,16 +177,14 @@ function SharePageModal({
             </span>
           </div>
 
-          <span className="share-helper">A permissão selecionada será aplicada ao gerar o link.</span>
           {error && <p role="alert">{error}</p>}
           {activeLink && <p className="share-helper">
             Link ativo como {activeLink.permission === "EDITOR" ? "editor" : "leitor"}.
-            Gerar outro desativa o anterior. Membros que já aceitaram mantêm o acesso.
+            Membros que já aceitaram mantêm o acesso.
           </p>}
           <div className="share-footer">
-            <button className={url ? "share-cancel-button" : "share-primary-button"} type="button" disabled={busy || !loaded} onClick={() => void createLink()}>
-              {activeLink ? "Gerar novo link" : "Gerar link"}
-            </button>
+            {legacyLink && <button type="button" className="share-primary-button" disabled={busy}
+              onClick={() => void replaceLegacyLink()}>Substituir link antigo</button>}
             <Dialog.Close asChild>
               <button className="share-cancel-button" type="button">
                 Cancelar

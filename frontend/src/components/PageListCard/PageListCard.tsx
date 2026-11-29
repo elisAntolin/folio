@@ -7,6 +7,7 @@ export interface HomePageItem {
   category: string;
   coverImageUrl: string | null;
   editedLabel?: string;
+  recent?: boolean;
   readOnly?: boolean;
 }
 
@@ -36,6 +37,7 @@ function PageListCard({
           category={page.category}
           coverImageUrl={page.coverImageUrl}
           editedLabel={page.editedLabel}
+          recent={page.recent}
           onEdit={(newTitle, newCategory) =>
             onEdit(page.id, newTitle, newCategory)
           }

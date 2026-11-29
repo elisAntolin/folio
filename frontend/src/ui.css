@@ -183,3 +183,27 @@ button:where(:not(.cover-gallery-option):not(.settings-theme-option)) > img,
     transition-duration: 0.01ms !important;
   }
 }
+
+.api-error-notice {
+  position: fixed;
+  z-index: 2000;
+  right: 24px;
+  bottom: 24px;
+  max-width: min(420px, calc(100vw - 48px));
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-h);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.api-error-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}

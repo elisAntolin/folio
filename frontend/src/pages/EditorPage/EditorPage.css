@@ -43,3 +43,55 @@
   .editor-body { flex-direction: column; }
   .editor-main { padding: var(--space-3); }
 }
+
+.editor-error {
+  min-height: min(65vh, 600px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.editor-error-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--accent);
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.editor-error h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.editor-error p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.editor-error-link {
+  margin-top: var(--space-3);
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.editor-error-link:hover {
+  background: var(--primary-hover);
+}

@@ -1,28 +1,34 @@
 import { useEffect, useState } from "react";
+import "./HomePage.css";
 import { api, listPages, reportApiError, type PageSummary } from "../../api";
 import { getCategoryId, getCategoryName } from "../../categories";
 import Header from "../../components/Header/Header";
+import Icon from "../../components/Icon/Icon";
 import SearchFilterBar from "../../components/SearchFilterBar/SearchFilterBar";
 import PagesToolbar from "../../components/PagesToolbar/PagesToolbar";
+import type { SortOption } from "../../components/modals/SortFilter/SortFilter";
 import PageListCard, {
   type HomePageItem,
 } from "../../components/PageListCard/PageListCard";
 import PageListItem from "../../components/PageListItem/PageListItem";
 
-const relativeTime = new Intl.RelativeTimeFormat("pt-BR", { numeric: "always" });
-
 function formatLastEdit(timestamp: string, now: number) {
   const time = Date.parse(timestamp);
   if (!Number.isFinite(time)) return undefined;
   const minutes = Math.floor((now - time) / 60_000);
-  if (minutes < 1) return "Editado agora";
-  if (minutes < 60) return `Editado há ${minutes} min`;
-  if (minutes < 1440) return `Editado ${relativeTime.format(-Math.floor(minutes / 60), "hour")}`;
-  return `Editado ${relativeTime.format(-Math.floor(minutes / 1440), "day")}`;
+  if (minutes < 1) return "Agora";
+  if (minutes < 60) return `${minutes} min atrás`;
+  if (minutes < 1440) {
+    const hours = Math.floor(minutes / 60);
+    return `${hours} ${hours === 1 ? "hora" : "horas"} atrás`;
+  }
+  const days = Math.floor(minutes / 1440);
+  return `${days} ${days === 1 ? "dia" : "dias"} atrás`;
 }
 
 function HomePage() {
   const [mode, setMode] = useState<"grid" | "list">("grid");
+  const [sortBy, setSortBy] = useState<SortOption>("alphabetical");
   const [showFavorites, setShowFavorites] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -34,13 +40,15 @@ function HomePage() {
   }, []);
 
   const [pages, setPages] = useState<PageSummary[]>([]);
+  const [loadedQuery, setLoadedQuery] = useState<string>();
+  const [sharedLoaded, setSharedLoaded] = useState(false);
 
   const [sharedPages, setSharedPages] = useState<PageSummary[]>([]);
 
   useEffect(() => {
     let active = true;
     void listPages("/pages/shared-with-me").then((results) => {
-      if (active) setSharedPages(results);
+      if (active) { setSharedPages(results); setSharedLoaded(true); }
     }).catch(reportApiError);
     return () => { active = false; };
   }, []);
@@ -53,7 +61,10 @@ function HomePage() {
         ? api<PageSummary[]>(`/pages/search?${new URLSearchParams({ q: search })}`)
         : listPages();
       void request.then((results) => {
-        if (active) setPages(results.filter((page) => page.permission === "OWNER" && page.parentId === null));
+        if (active) {
+          setPages(results.filter((page) => page.permission === "OWNER" && page.parentId === null));
+          setLoadedQuery(search);
+        }
       }).catch(reportApiError);
     }, search ? 250 : 0);
     return () => {
@@ -110,10 +121,12 @@ function HomePage() {
     ...Array.from(sharedGroups, ([groupId, { page, lastEditedAt }]) => ({
       id: page.id,
       title: page.rootTitle,
+      rootCreatedAt: page.rootCreatedAt,
       lastEditedAt,
       category: getCategoryName(null),
       coverImageUrl: page.id === groupId ? page.coverImageUrl : null,
       favorite: false,
+      recent: false,
       readOnly: true,
     })).filter((page) => page.title.toLocaleLowerCase("pt-BR").includes(search)),
   ]
@@ -121,7 +134,11 @@ function HomePage() {
       (selectedCategories.length === 0 || selectedCategories.includes(page.category)) &&
       (!showFavorites || page.favorite),
     )
-    .sort((a, b) => search ? 0 : Date.parse(b.lastEditedAt) - Date.parse(a.lastEditedAt))
+    .sort((a, b) => {
+      if (sortBy === "alphabetical") return a.title.localeCompare(b.title, "pt-BR");
+      const field = sortBy === "creation" ? "rootCreatedAt" : "lastEditedAt";
+      return Date.parse(b[field]) - Date.parse(a[field]) || a.title.localeCompare(b.title, "pt-BR");
+    })
     .map((page) => ({ ...page, editedLabel: formatLastEdit(page.lastEditedAt, now) }));
 
   return (
@@ -139,7 +156,24 @@ function HomePage() {
             onCreate={handleCreatePage}
             showFavorites={showFavorites}
             onFavoritesChange={setShowFavorites}
+            onSortChange={setSortBy}
           />
+          {filteredPages.length === 0 && sharedLoaded && loadedQuery === query.trim() && (
+            <div className="pages-empty" role="status">
+              <span className="pages-empty-face" aria-hidden="true">
+                {showFavorites && !query.trim() && selectedCategories.length === 0
+                  ? <span className="pages-empty-star"><Icon name="star" /></span>
+                  : <Icon name="folder" width={34} height={34} />}
+              </span>
+              <p>{query.trim()
+                ? "Nenhuma página encontrada para essa busca."
+                : selectedCategories.length
+                  ? "Nenhuma página encontrada nessa categoria."
+                  : showFavorites
+                    ? "Você ainda não tem páginas favoritas."
+                    : "Nenhuma página criada ainda."}</p>
+            </div>
+          )}
           {mode === "grid" ? (
             <PageListCard
               pages={filteredPages}

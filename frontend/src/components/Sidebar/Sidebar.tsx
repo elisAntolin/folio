@@ -54,7 +54,6 @@ function Sidebar({ page, onEdit, onInvite }: {
   useEffect(() => {
     if (!parentId) return;
     let active = true;
-    setSubpages([]);
     void Promise.all([
       api<PageSummary>(`/pages/${parentId}`),
       api<PageSummary[]>(`/pages/${parentId}/children`),
@@ -153,7 +152,8 @@ function Sidebar({ page, onEdit, onInvite }: {
             <li key={parentId}>
               <Link
                 to={parentId ? `/pages/${parentId}` : '#'}
-                className="sidebar-link sidebar-link-home"
+                className={`sidebar-link${page?.id === parentId ? " sidebar-link-home" : ""}`}
+                aria-current={page?.id === parentId ? "page" : undefined}
               >
                 <img src={homeIcon} alt="" />
                 <span className="page-name">{parentTitle}</span>
@@ -168,7 +168,7 @@ function Sidebar({ page, onEdit, onInvite }: {
                         : ""
                     }`}
                   >
-                    <Link to={`/pages/${subpage.id}`} className="sidebar-link">
+                    <Link to={`/pages/${subpage.id}`} className="sidebar-link" aria-current={subpage.id === page?.id ? "page" : undefined}>
                       <img src={pageIcon} alt="" />
                       <span className="subpages-name">{subpage.title}</span>
                     </Link>

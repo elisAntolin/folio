@@ -18,6 +18,7 @@ interface PageItemProps {
   onDelete: () => Promise<boolean>;
   coverImageUrl: string | null;
   editedLabel?: string;
+  recent?: boolean;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -31,6 +32,7 @@ function PageItem({
   onDelete,
   coverImageUrl,
   editedLabel,
+  recent,
   isFavorite,
   onFavoriteChange,
 }: PageItemProps) {
@@ -52,10 +54,10 @@ function PageItem({
             {category}
           </span>
 
-          <span className="page-item-badge page-item-recent">
+          {recent && <span className="page-item-badge page-item-recent">
             <img src={clockIcon} alt="" />
             Recente
-          </span>
+          </span>}
 
           {!readOnly && <PageActionsMenu
             currentTitle={title}

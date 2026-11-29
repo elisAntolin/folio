@@ -38,7 +38,9 @@ public class PageService {
             authorization.requireOwner(parentId, ownerId);
             authorization.lockPage(parentId);
         }
-        Page page = new Page(ownerId, categoryId, parentId, title, null);
+        String[] coverColors = {"#6D28D9", "#7C3AED", "#4F46E5", "#0F766E", "#BE185D", "#B45309"};
+        String cover = coverColors[java.util.concurrent.ThreadLocalRandom.current().nextInt(coverColors.length)];
+        Page page = new Page(ownerId, categoryId, parentId, title, cover);
         repository.save(page);
         contentRepository.initialize(page.getId());
         events.publishEvent(new OwnedPagesChanged(ownerId));

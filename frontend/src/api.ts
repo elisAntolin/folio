@@ -8,7 +8,9 @@ export type PageSummary = {
   parentId: string | null;
   rootId: string;
   rootTitle: string;
+  rootCreatedAt: string;
   lastEditedAt: string;
+  recent: boolean;
   title: string;
   coverImageUrl: string | null;
   permission: Permission;
@@ -22,12 +24,39 @@ let refreshing: Promise<Session | null> | undefined;
 
 export function reportApiError(error: unknown) {
   console.error(error);
+  const message = error instanceof TypeError
+    ? "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente."
+    : error instanceof Error ? error.message : "Não foi possível concluir a solicitação.";
+  window.dispatchEvent(new CustomEvent("folio-api-error", { detail: message }));
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function check(response: Response) {
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new Error(error?.message ?? `Falha na API (${response.status}).`);
+    const messages: Record<number, string> = {
+      400: "Dados inválidos. Confira as informações enviadas.",
+      401: "Sua sessão expirou. Entre novamente.",
+      403: "Você não tem permissão para realizar esta ação.",
+      404: "Página não encontrada ou você não tem acesso a ela.",
+      409: "A operação entrou em conflito com uma alteração existente.",
+      410: "Este link expirou ou foi revogado.",
+      429: "Muitas solicitações. Tente novamente mais tarde.",
+    };
+    const message = typeof error?.message === "string" && error.message
+      ? error.message
+      : messages[response.status] ?? (response.status >= 500
+        ? "Ocorreu um erro no servidor. Tente novamente."
+        : `Não foi possível concluir a solicitação (${response.status}).`);
+    throw new ApiError(response.status, message);
   }
   return response;
 }
@@ -87,7 +116,10 @@ export async function api<T = void>(path: string, method = "GET", body?: object)
   let response = await send(current);
   if (response.status === 401) {
     const renewed = await restoreSession(current);
-    if (renewed === null) window.location.assign("/login");
+    if (renewed === null) {
+      window.location.assign("/login");
+      throw new ApiError(401, "Sua sessão expirou. Entre novamente.");
+    }
     else response = await send(renewed);
   }
   await check(response);

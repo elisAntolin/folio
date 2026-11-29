@@ -18,6 +18,7 @@ interface PageCardProps {
   onDelete: () => Promise<boolean>;
   coverImageUrl: string | null;
   editedLabel?: string;
+  recent?: boolean;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -31,6 +32,7 @@ function PageCard({
   onDelete,
   coverImageUrl,
   editedLabel,
+  recent,
   isFavorite,
   onFavoriteChange,
 }: PageCardProps) {
@@ -41,10 +43,10 @@ function PageCard({
         <Link to={`/pages/${id}`} className="page-card-cover-link">
           <img src={pageCoverImage(coverImageUrl, capa)} alt="Capa da página" />
         </Link>
-        <span className="page-card-badge page-card-recent">
+        {recent && <span className="page-card-badge page-card-recent">
           <img src={clockIcon} alt="Recente" />
           Recente
-        </span>
+        </span>}
         <div className="page-card-actions">
           {!readOnly && <PageActionsMenu
             currentTitle={title}

@@ -25,11 +25,11 @@ public class PageShareLinkRepository {
                 (rs, row) -> map(rs), pageId);
     }
 
-    public PageShareLink create(UUID pageId, UUID actor, String role, String hash, Instant expiresAt) {
+    public PageShareLink create(UUID id, UUID pageId, UUID actor, String role, String hash, Instant expiresAt) {
         return jdbc.queryForObject("""
-                INSERT INTO page_share_links (page_id, created_by, role, token_hash, expires_at)
-                VALUES (?, ?, ?, ?, ?) RETURNING
-                """ + COLUMNS, (rs, row) -> map(rs), pageId, actor, role, hash, timestamp(expiresAt));
+                INSERT INTO page_share_links (id, page_id, created_by, role, token_hash, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING
+                """ + COLUMNS, (rs, row) -> map(rs), id, pageId, actor, role, hash, timestamp(expiresAt));
     }
 
     public boolean change(UUID pageId, UUID linkId, String role, Instant expiresAt) {

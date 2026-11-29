@@ -18,7 +18,8 @@ public class PageOrganizationRepository {
             rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class), rs.getObject("parent_page_id", UUID.class),
             rs.getObject("root_id", UUID.class), rs.getString("root_title"), rs.getString("title"), rs.getString("cover_image_url"),
             PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"),
-            rs.getObject("last_edited_at", OffsetDateTime.class));
+            rs.getObject("last_edited_at", OffsetDateTime.class), rs.getBoolean("recent"),
+            rs.getObject("root_created_at", OffsetDateTime.class));
 
     private static final String CHILD_LAST_EDIT = """
             (SELECT MAX(child.last_edited_at)
@@ -34,7 +35,11 @@ public class PageOrganizationRepository {
             p.id, p.parent_page_id,
             CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
             COALESCE(parent.id, p.id) AS root_id, COALESCE(parent.title, p.title) AS root_title,
+            COALESCE(parent.created_at, p.created_at) AT TIME ZONE current_setting('TimeZone') AS root_created_at,
             p.title, p.cover_image_url,
+            p.id = (SELECT newest.id FROM pages newest WHERE newest.owner_user_id = a.user_id
+                AND newest.parent_page_id IS NULL AND newest.deleted_at IS NULL
+                ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1) AS recent,
             CASE WHEN p.owner_user_id = a.user_id THEN 'OWNER'
                  WHEN pp.role = 'editor' THEN 'EDITOR' ELSE 'VIEWER' END AS permission,
             f.user_id IS NOT NULL AS favorite,
@@ -46,7 +51,10 @@ public class PageOrganizationRepository {
 
     private static final String OWNED_COLUMNS = """
             p.id, p.parent_page_id, p.category_id,
-            p.id AS root_id, p.title AS root_title, p.title, p.cover_image_url,
+            p.id AS root_id, p.title AS root_title, p.created_at AT TIME ZONE current_setting('TimeZone') AS root_created_at, p.title, p.cover_image_url,
+            p.id = (SELECT newest.id FROM pages newest WHERE newest.owner_user_id = a.user_id
+                AND newest.parent_page_id IS NULL AND newest.deleted_at IS NULL
+                ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1) AS recent,
             'OWNER' AS permission, f.user_id IS NOT NULL AS favorite,
             GREATEST(p.last_edited_at, %s)
                 AT TIME ZONE current_setting('TimeZone') AS last_edited_at

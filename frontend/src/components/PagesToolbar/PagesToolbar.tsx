@@ -1,7 +1,7 @@
 import "./PagesToolbar.css";
 
 import AddPageButton from "../AddPageButton/AddPageButton";
-import SortFilter from "../modals/SortFilter/SortFilter";
+import SortFilter, { type SortOption } from "../modals/SortFilter/SortFilter";
 
 import Icon from "../Icon/Icon";
 import listIcon from "../../assets/lista.svg";
@@ -12,6 +12,7 @@ interface PagesToolbarProps {
   onCreate: (title: string, category: string) => Promise<boolean>;
   showFavorites: boolean;
   onFavoritesChange: (showFavorites: boolean) => void;
+  onSortChange: (sort: SortOption) => void;
 }
 
 function PagesToolbar({
@@ -20,6 +21,7 @@ function PagesToolbar({
   onCreate,
   showFavorites,
   onFavoritesChange,
+  onSortChange,
 }: PagesToolbarProps) {
   return (
     <div className="pages-tool-bar">
@@ -30,7 +32,7 @@ function PagesToolbar({
 
         <span className="header-divider">|</span>
 
-        <SortFilter></SortFilter>
+        <SortFilter onSortChange={onSortChange} />
         <button
           type="button"
           className="favorites-filter"

@@ -1,8 +1,8 @@
 import "./EditorPage.css";
 import { useEffect, useState } from "react";
-import { api, reportApiError, type Member, type PageContent, type PageSummary } from "../../api";
+import { api, ApiError, reportApiError, type Member, type PageContent, type PageSummary } from "../../api";
 import type { DocumentContent } from "../../components/BlockEditor/BlockEditor";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import Header from "../../components/Header/Header";
 import Collaborators from "../../components/Collaborators/Collaborators";
@@ -59,6 +59,7 @@ function EditorPage() {
     snapshot: PageContent;
     save: ReturnType<typeof saveDocument>;
   }>();
+  const [loadError, setLoadError] = useState<{ id: string; message: string }>();
   const [initials, setInitials] = useState<string[]>([]);
   const [memberRevision, setMemberRevision] = useState(0);
   const [memberList, setMemberList] = useState<{ id: string; members: Member[] }>();
@@ -83,7 +84,7 @@ function EditorPage() {
       const [page, snapshot] = result;
       save = saveDocument(id, snapshot.version);
       setDocument({ id, page, snapshot, save });
-    }).catch(reportApiError);
+    }).catch((error: unknown) => { if (active) setLoadError({ id, message: error instanceof ApiError && error.status === 404 ? "Página não encontrada ou você não tem permissão para acessá-la." : error instanceof Error ? error.message : "Não foi possível carregar a página." }); });
     return () => {
       active = false;
       if (save) {
@@ -137,7 +138,7 @@ function EditorPage() {
           : current && <SharedSidebar title={current.page.title} page={current.page} />}
         <div className="editor-content">
           <main className="editor-main">
-            <div className="colaboration-bar">
+            {current && <div className="colaboration-bar">
               <Collaborators members={memberList?.id === id ? memberList.members : []} initials={permission === "OWNER" ? [] : initials} />
               {permission === "OWNER" && <ShareButton
                 key={id}
@@ -146,7 +147,15 @@ function EditorPage() {
                 internal
                 onMembersChanged={() => refreshMembers(id)}
               />}
-            </div>
+            </div>}
+            {loadError?.id === id && (
+              <section className="editor-error" role="alert">
+                <div className="editor-error-icon" aria-hidden="true">!</div>
+                <h1>Não foi possível abrir a página</h1>
+                <p>{loadError.message}</p>
+                <Link className="editor-error-link" to="/">Voltar para suas páginas</Link>
+              </section>
+            )}
             {current && (
               <PageDocument
                 key={id}

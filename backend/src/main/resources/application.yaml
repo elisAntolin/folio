@@ -2,9 +2,9 @@ spring:
   application:
     name: backend
   datasource:
-    url: jdbc:postgresql://localhost:5432/db_folio
-    username: postgres
-    password: root
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/db_folio}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:root}
 
   sql:
     init:
