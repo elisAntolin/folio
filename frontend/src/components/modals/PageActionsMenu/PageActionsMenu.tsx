@@ -23,7 +23,7 @@ interface PageActionsMenuProps {
   currentCategory: string;
   pageId: string;
   onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
-  onShare?: (email: string, permission: string) => Promise<void>;
+  onMembersChanged?: () => void;
   onDelete: () => Promise<boolean>;
   isSubpage?: boolean;
   isFavorite?: boolean;
@@ -37,7 +37,7 @@ function PageActionsMenu({
   currentCategory,
   pageId,
   onEdit,
-  onShare,
+  onMembersChanged,
   onDelete,
   isSubpage = false,
   isFavorite: controlledIsFavorite,
@@ -197,7 +197,7 @@ function PageActionsMenu({
           onOpenChange={setIsMemberOpen}
           pageTitle={currentTitle}
           pageId={pageId}
-          onInvite={onShare}
+          onMembersChanged={onMembersChanged}
         />
       )}
     </>

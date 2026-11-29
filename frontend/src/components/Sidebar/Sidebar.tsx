@@ -1,4 +1,4 @@
-import { api, inviteMember, reportApiError, type PageSummary } from "../../api";
+import { api, reportApiError, type PageSummary } from "../../api";
 import { getCategoryName } from "../../categories";
 import { useEffect, useState } from "react";
 import "./Sidebar.css";
@@ -195,10 +195,7 @@ function Sidebar({ page, onEdit, onInvite }: {
                       onPinnedChange={(isPinned) =>
                         handlePinnedChange(subpage.id, isPinned)
                       }
-                      onShare={async (email, permission) => {
-                        await inviteMember(subpage.id, email, permission);
-                        onInvite(subpage.id);
-                      }}
+                      onMembersChanged={() => onInvite(subpage.id)}
                     />
                   </li>
                 ))}

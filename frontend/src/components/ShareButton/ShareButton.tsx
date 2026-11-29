@@ -13,14 +13,14 @@ interface ShareButtonProps {
   pageTitle: string;
   pageId: string;
   internal?: boolean;
-  onInvite?: (email: string, permission: string) => Promise<void>;
+  onMembersChanged?: () => void;
 }
 
 function ShareButton({
   pageTitle,
   pageId,
   internal = false,
-  onInvite,
+  onMembersChanged,
 }: ShareButtonProps) {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isMemberOpen, setIsMemberOpen] = useState(false);
@@ -81,7 +81,7 @@ function ShareButton({
           onOpenChange={setIsMemberOpen}
           pageTitle={pageTitle}
           pageId={pageId}
-          onInvite={onInvite}
+          onMembersChanged={onMembersChanged}
         />
       )}
     </>

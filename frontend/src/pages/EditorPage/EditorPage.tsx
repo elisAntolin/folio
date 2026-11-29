@@ -1,6 +1,6 @@
 import "./EditorPage.css";
 import { useEffect, useState } from "react";
-import { api, inviteMember, reportApiError, type Member, type PageContent, type PageSummary } from "../../api";
+import { api, reportApiError, type Member, type PageContent, type PageSummary } from "../../api";
 import type { DocumentContent } from "../../components/BlockEditor/BlockEditor";
 import { useParams } from "react-router";
 
@@ -114,11 +114,6 @@ function EditorPage() {
     return () => { active = false; };
   }, [id, permission]);
 
-  async function handleInvite(email: string, permission: string) {
-    await inviteMember(id, email, permission);
-    refreshMembers(id);
-  }
-
   function refreshMembers(pageId: string) {
     if (id === pageId) setMemberRevision((revision) => revision + 1);
   }
@@ -149,7 +144,7 @@ function EditorPage() {
                 pageTitle={current?.page.title ?? ""}
                 pageId={id}
                 internal
-                onInvite={handleInvite}
+                onMembersChanged={() => refreshMembers(id)}
               />}
             </div>
             {current && (
