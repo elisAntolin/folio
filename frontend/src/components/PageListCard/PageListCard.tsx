@@ -6,6 +6,7 @@ export interface HomePageItem {
   title: string;
   category: string;
   coverImageUrl: string | null;
+  editedLabel?: string;
   readOnly?: boolean;
 }
 
@@ -34,6 +35,7 @@ function PageListCard({
           title={page.title}
           category={page.category}
           coverImageUrl={page.coverImageUrl}
+          editedLabel={page.editedLabel}
           onEdit={(newTitle, newCategory) =>
             onEdit(page.id, newTitle, newCategory)
           }

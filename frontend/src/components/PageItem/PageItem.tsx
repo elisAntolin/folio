@@ -17,6 +17,7 @@ interface PageItemProps {
   onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
   coverImageUrl: string | null;
+  editedLabel?: string;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -29,6 +30,7 @@ function PageItem({
   onEdit,
   onDelete,
   coverImageUrl,
+  editedLabel,
   isFavorite,
   onFavoriteChange,
 }: PageItemProps) {
@@ -67,7 +69,7 @@ function PageItem({
         </div>
 
         <div className="page-item-details">
-          <p />
+          {editedLabel && <p>{editedLabel}</p>}
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@ export type PageSummary = {
   parentId: string | null;
   rootId: string;
   rootTitle: string;
+  lastEditedAt: string;
   title: string;
   coverImageUrl: string | null;
   permission: Permission;

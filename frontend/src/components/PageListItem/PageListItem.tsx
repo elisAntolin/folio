@@ -27,6 +27,7 @@ function PageListItem({
           title={page.title}
           category={page.category}
           coverImageUrl={page.coverImageUrl}
+          editedLabel={page.editedLabel}
           onEdit={(newTitle, newCategory) =>
             onEdit(page.id, newTitle, newCategory)
           }

@@ -17,6 +17,7 @@ interface PageCardProps {
   onEdit: (newTitle: string, newCategory: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
   coverImageUrl: string | null;
+  editedLabel?: string;
   isFavorite: boolean;
   onFavoriteChange: (isFavorite: boolean) => void;
 }
@@ -29,6 +30,7 @@ function PageCard({
   onEdit,
   onDelete,
   coverImageUrl,
+  editedLabel,
   isFavorite,
   onFavoriteChange,
 }: PageCardProps) {
@@ -65,7 +67,7 @@ function PageCard({
           </span>
         </div>
 
-        <p />
+        {editedLabel && <p>{editedLabel}</p>}
       </div>
     </div>
   );

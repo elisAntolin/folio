@@ -9,12 +9,30 @@ import PageListCard, {
 } from "../../components/PageListCard/PageListCard";
 import PageListItem from "../../components/PageListItem/PageListItem";
 
+const relativeTime = new Intl.RelativeTimeFormat("pt-BR", { numeric: "always" });
+
+function formatLastEdit(timestamp: string, now: number) {
+  const time = Date.parse(timestamp);
+  if (!Number.isFinite(time)) return undefined;
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return "Editado agora";
+  if (minutes < 60) return `Editado há ${minutes} min`;
+  if (minutes < 1440) return `Editado ${relativeTime.format(-Math.floor(minutes / 60), "hour")}`;
+  return `Editado ${relativeTime.format(-Math.floor(minutes / 1440), "day")}`;
+}
+
 function HomePage() {
   const [mode, setMode] = useState<"grid" | "list">("grid");
   const [showFavorites, setShowFavorites] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [revision, setRevision] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const [pages, setPages] = useState<PageSummary[]>([]);
 
   const [sharedPages, setSharedPages] = useState<PageSummary[]>([]);
@@ -71,22 +89,28 @@ function HomePage() {
     return updatePages(api(`/pages/${id}/favorite`, isFavorite ? "PUT" : "DELETE"));
   }
 
-  const sharedGroups = new Map<string, PageSummary>();
+  const sharedGroups = new Map<string, { page: PageSummary; lastEditedAt: string }>();
   const ownedIds = new Set(pages.map((page) => page.id));
   const search = query.trim().toLocaleLowerCase("pt-BR");
   for (const page of sharedPages) {
     const groupId = page.rootId;
     if (ownedIds.has(groupId)) continue;
     const existing = sharedGroups.get(groupId);
-    if (!existing || page.id === groupId) sharedGroups.set(groupId, page);
+    const lastEditedAt = existing && Date.parse(existing.lastEditedAt) > Date.parse(page.lastEditedAt)
+      ? existing.lastEditedAt : page.lastEditedAt;
+    sharedGroups.set(groupId, {
+      page: !existing || page.id === groupId ? page : existing.page,
+      lastEditedAt,
+    });
   }
 
   const favoriteIds = pages.filter((page) => page.favorite).map(({ id }) => id);
   const filteredPages: HomePageItem[] = [
     ...pages.map((page) => ({ ...page, category: getCategoryName(page.categoryId) })),
-    ...Array.from(sharedGroups, ([groupId, page]) => ({
+    ...Array.from(sharedGroups, ([groupId, { page, lastEditedAt }]) => ({
       id: page.id,
       title: page.rootTitle,
+      lastEditedAt,
       category: getCategoryName(null),
       coverImageUrl: page.id === groupId ? page.coverImageUrl : null,
       favorite: false,
@@ -96,7 +120,9 @@ function HomePage() {
     .filter((page) =>
       (selectedCategories.length === 0 || selectedCategories.includes(page.category)) &&
       (!showFavorites || page.favorite),
-    );
+    )
+    .sort((a, b) => search ? 0 : Date.parse(b.lastEditedAt) - Date.parse(a.lastEditedAt))
+    .map((page) => ({ ...page, editedLabel: formatLastEdit(page.lastEditedAt, now) }));
 
   return (
     <div>

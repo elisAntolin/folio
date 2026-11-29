@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +17,8 @@ public class PageOrganizationRepository {
     private static final RowMapper<PageSummary> SUMMARY = (rs, row) -> new PageSummary(
             rs.getObject("id", UUID.class), rs.getObject("category_id", UUID.class), rs.getObject("parent_page_id", UUID.class),
             rs.getObject("root_id", UUID.class), rs.getString("root_title"), rs.getString("title"), rs.getString("cover_image_url"),
-            PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"));
+            PageAccessLevel.valueOf(rs.getString("permission")), rs.getBoolean("favorite"),
+            rs.getObject("last_edited_at", OffsetDateTime.class));
 
     private static final String COLUMNS = """
             p.id, p.parent_page_id, CASE WHEN p.owner_user_id = a.user_id THEN p.category_id END AS category_id,
@@ -24,7 +26,8 @@ public class PageOrganizationRepository {
             p.title, p.cover_image_url,
             CASE WHEN p.owner_user_id = a.user_id THEN 'OWNER'
                  WHEN pp.role = 'editor' THEN 'EDITOR' ELSE 'VIEWER' END AS permission,
-            f.user_id IS NOT NULL AS favorite
+            f.user_id IS NOT NULL AS favorite,
+            GREATEST(p.last_edited_at, tree.last_edit) AT TIME ZONE current_setting('TimeZone') AS last_edited_at
             """;
 
     private static final String JOINS = """
@@ -40,6 +43,16 @@ public class PageOrganizationRepository {
                 )
                 SELECT id, title FROM ancestors WHERE parent_page_id IS NULL
             ) root ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT MAX(child.last_edited_at) AS last_edit
+                FROM pages child
+                WHERE p.parent_page_id IS NULL AND p.owner_user_id = a.user_id
+                  AND child.parent_page_id = p.id AND child.deleted_at IS NULL
+                  AND (child.owner_user_id = a.user_id OR EXISTS (
+                      SELECT 1 FROM page_permissions permission
+                      WHERE permission.page_id = child.id AND permission.user_id = a.user_id
+                  ))
+            ) tree ON TRUE
             """;
 
     private final JdbcTemplate jdbc;
@@ -60,7 +73,7 @@ public class PageOrganizationRepository {
             case SHARED -> "p.owner_user_id <> a.user_id AND pp.user_id IS NOT NULL";
             case FAVORITES -> "f.user_id IS NOT NULL AND (p.owner_user_id = a.user_id OR pp.user_id IS NOT NULL)";
         };
-        String order = scope == Scope.FAVORITES ? "f.created_at DESC" : "p.last_edited_at DESC";
+        String order = scope == Scope.FAVORITES ? "f.created_at DESC" : "last_edited_at DESC";
         return jdbc.query("""
                 WITH args AS (SELECT CAST(? AS UUID) AS user_id, CAST(? AS UUID) AS category_id)
                 SELECT %s
