@@ -117,30 +117,48 @@ public class PageOrganizationRepository {
 
     public List<PageSummary> search(String query, UUID user, UUID category, boolean uncategorized, boolean favorites) {
         return jdbc.query("""
-                WITH args AS (
-                    SELECT websearch_to_tsquery('portuguese', ?) AS query,
-                           CAST(? AS UUID) AS user_id, CAST(? AS UUID) AS category_id
-                ),
-                matches AS (
-                    SELECT p.id AS page_id, TRUE AS title_match, ts_rank(p.search_vector, a.query) AS relevance
+                WITH args AS NOT MATERIALIZED (
+                    SELECT term,
+                           replace(replace(replace(term, '!', '!!'), '%%', '!%%'), '_', '!_') AS pattern,
+                           query, websearch_to_tsquery('portuguese', term) AS unaccented_query,
+                           user_id, category_id
+                    FROM (
+                        SELECT folio_search_text(input.term) AS term,
+                               websearch_to_tsquery('portuguese', input.term) AS query,
+                               input.user_id, input.category_id
+                        FROM (VALUES (CAST(? AS TEXT), CAST(? AS UUID), CAST(? AS UUID)))
+                             AS input(term, user_id, category_id)
+                    ) search_args
+                ), matches AS (
+                    SELECT p.id AS page_id,
+                           CASE
+                               WHEN folio_search_text(p.title) = a.term THEN 6
+                               WHEN folio_search_text(p.title) ILIKE a.pattern || '%%' ESCAPE '!' THEN 5
+                               WHEN folio_search_text(p.title) ILIKE '%%' || a.pattern || '%%' ESCAPE '!' THEN 4
+                               WHEN folio_search_text(p.title) %%> a.term THEN 3
+                               ELSE 2
+                           END AS priority,
+                           CASE WHEN folio_search_text(p.title) %%> a.term
+                                THEN word_similarity(a.term, folio_search_text(p.title))
+                                ELSE GREATEST(ts_rank(p.search_vector, a.query),
+                                              ts_rank(p.search_vector_unaccented, a.unaccented_query))
+                           END AS relevance
                     FROM pages p CROSS JOIN args a
-                    WHERE p.deleted_at IS NULL AND p.search_vector @@ a.query
-                      AND (p.owner_user_id = a.user_id OR EXISTS (
-                          SELECT 1 FROM page_permissions grant_row
-                          WHERE grant_row.page_id = p.id AND grant_row.user_id = a.user_id
-                      ))
+                    WHERE p.deleted_at IS NULL AND a.term <> ''
+                      AND (folio_search_text(p.title) ILIKE '%%' || a.pattern || '%%' ESCAPE '!'
+                           OR folio_search_text(p.title) %%> a.term
+                           OR p.search_vector @@ a.query
+                           OR p.search_vector_unaccented @@ a.unaccented_query)
                     UNION ALL
-                    SELECT pc.page_id, FALSE, ts_rank(pc.search_vector, a.query)
-                    FROM page_contents pc JOIN pages p ON p.id = pc.page_id CROSS JOIN args a
-                    WHERE p.deleted_at IS NULL AND pc.search_vector @@ a.query
-                      AND (p.owner_user_id = a.user_id OR EXISTS (
-                          SELECT 1 FROM page_permissions grant_row
-                          WHERE grant_row.page_id = p.id AND grant_row.user_id = a.user_id
-                      ))
-                ),
-                ranked AS (
-                    SELECT page_id, BOOL_OR(title_match) AS title_match, SUM(relevance) AS relevance
-                    FROM matches GROUP BY page_id
+                    SELECT pc.page_id, 1,
+                           GREATEST(ts_rank(pc.search_vector, a.query),
+                                    ts_rank(pc.search_vector_unaccented, a.unaccented_query))
+                    FROM page_contents pc CROSS JOIN args a
+                    WHERE pc.search_vector @@ a.query OR pc.search_vector_unaccented @@ a.unaccented_query
+                ), ranked AS (
+                    SELECT DISTINCT ON (page_id) page_id, priority, relevance
+                    FROM matches
+                    ORDER BY page_id, priority DESC, relevance DESC
                 )
                 SELECT %s FROM ranked r JOIN pages p ON p.id = r.page_id CROSS JOIN args a
                 %s
@@ -148,7 +166,7 @@ public class PageOrganizationRepository {
                   AND (a.category_id IS NULL OR (p.owner_user_id = a.user_id AND p.category_id = a.category_id))
                   AND (NOT ? OR (p.owner_user_id = a.user_id AND p.category_id IS NULL))
                   AND (NOT ? OR f.user_id IS NOT NULL)
-                ORDER BY r.title_match DESC, r.relevance DESC, p.last_edited_at DESC, p.id
+                ORDER BY r.priority DESC, r.relevance DESC, p.last_edited_at DESC, p.id
                 LIMIT 50
                 """.formatted(COLUMNS, JOINS), SUMMARY, query, user, category, uncategorized, favorites);
     }

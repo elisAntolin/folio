@@ -1,3 +1,15 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
+-- The expression index uses the standard unaccent dictionary.
+-- Reindex idx_pages_title_trgm if the dictionary rules change.
+CREATE OR REPLACE FUNCTION folio_search_text(value TEXT)
+RETURNS TEXT
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
+AS $$
+    SELECT pg_catalog.lower(public.unaccent('public.unaccent'::regdictionary, value))
+$$;
+
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) NOT NULL UNIQUE,
@@ -226,6 +238,28 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
         REFERENCES users(id)
         ON DELETE CASCADE
 );
+
+-- Store the accent-insensitive fallback alongside the existing Portuguese vectors.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS search_vector_unaccented TSVECTOR
+    GENERATED ALWAYS AS (
+        setweight(to_tsvector('portuguese', folio_search_text(title)), 'A')
+    ) STORED;
+
+ALTER TABLE page_contents ADD COLUMN IF NOT EXISTS search_vector_unaccented TSVECTOR
+    GENERATED ALWAYS AS (
+        setweight(to_tsvector('portuguese', folio_search_text(content_text)), 'C')
+    ) STORED;
+
+CREATE INDEX IF NOT EXISTS idx_pages_search_vector_unaccented
+    ON pages USING GIN (search_vector_unaccented)
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_page_contents_search_vector_unaccented
+    ON page_contents USING GIN (search_vector_unaccented);
+
+CREATE INDEX IF NOT EXISTS idx_pages_title_trgm
+    ON pages USING GIN (folio_search_text(title) gin_trgm_ops)
+    WHERE deleted_at IS NULL;
 
 -- Índice para busca pelo título
 -- GIN ele cria um indice invertido para palavra Banana -> [2,3,4]
